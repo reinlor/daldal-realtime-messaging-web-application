@@ -1,0 +1,92 @@
+import Link from "next/link";
+import Image from "next/image";
+import Logo from "@/public/icons/Logo.svg";
+import { Button } from "@/components/ui/Button";
+import { Input } from "@/components/ui/Input";
+
+export default function LoginPage() {
+  return (
+    <main className="min-h-screen bg-(--daldal-surface) text-(--daldal-text)">
+      <section className="grid min-h-screen lg:grid-cols-[minmax(520px,0.95fr)_minmax(480px,1.05fr)]">
+        <section className="flex items-center justify-center px-6 py-10 sm:px-10 lg:px-14">
+          <div className="w-full max-w-xl">
+            <div className="mb-10 flex items-center gap-3">
+              <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-(--daldal-text) text-(--daldal-surface) shadow-sm">
+                <Image
+                  src={Logo}
+                  alt="Daldal logo"
+                  className="h-full w-full object-contain"
+                  priority
+                />
+              </span>
+              <span className="text-xs font-black uppercase tracking-[0.22em] text-(--daldal-text-soft)">
+                Daldal
+              </span>
+            </div>
+
+            <div className="mb-8">
+              <span className="mb-6 inline-flex items-center rounded-full border border-(--daldal-border) bg-(--daldal-surface-soft) px-4 py-2 text-xs font-bold uppercase tracking-[0.2em] text-(--daldal-text-soft)">
+                Welcome back
+              </span>
+              <h1 className="max-w-120 text-balance text-5xl font-black leading-[1.05] tracking-[-0.045em] text-(--daldal-text) sm:text-6xl">
+                Talk, laugh, Daldal.
+              </h1>
+            </div>
+
+            <p className="mb-8 max-w-lg text-base leading-7 text-(--daldal-text-soft)">
+              The personal messaging app for staying close to the people who
+              matter — chat, share, and enjoy everyday daldalan.
+            </p>
+
+            <form className="w-full max-w-xl space-y-5">
+              <Input
+                label="Email or phone number"
+                id="email-or-phone"
+                type="text"
+                autoComplete="username"
+                placeholder="name@example.com"
+                className="h-12"
+              />
+
+              <Input
+                label="Password"
+                id="password"
+                type="password"
+                autoComplete="current-password"
+                placeholder="••••••••"
+                className="h-12"
+              />
+
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <Link
+                  href="/forgotpass"
+                  className="text-sm font-semibold text-(--daldal-text-soft) transition hover:text-(--daldal-text)"
+                >
+                  Forgot password?
+                </Link>
+              </div>
+
+              <div className="pt-4">
+                <Button className="w-full" variant="primary" type="submit">
+                  Log in
+                </Button>
+              </div>
+
+              <div className="pt-2 text-sm text-(--daldal-text-muted)">
+                New to Daldal?{" "}
+                <Link
+                  href="/signup"
+                  className="font-bold text-(--daldal-text) hover:text-(--daldal-text-soft)"
+                >
+                  Create an account
+                </Link>
+              </div>
+            </form>
+          </div>
+        </section>
+
+        <section className="relative isolate hidden min-h-screen overflow-hidden bg-[linear-gradient(135deg,var(--daldal-primary)_0%,var(--daldal-surface-soft)_100%)] lg:flex lg:items-center lg:justify-center"></section>
+      </section>
+    </main>
+  );
+}

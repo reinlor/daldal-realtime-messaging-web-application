@@ -1,8 +1,25 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #fffdfb;
+  --foreground: #1f1d20;
+
+  /* Daldal brand color system */
+  --daldal-primary: #fcd8e3;
+  --daldal-primary-hover: #f7b9d4;
+  --daldal-primary-active: #e893b9;
+  --daldal-surface: #fffdfb;
+  --daldal-surface-soft: #fdf6f8;
+  --daldal-surface-soft-2: #f9eef3;
+  --daldal-text: #1f1d20;
+  --daldal-text-soft: #5f6068;
+  --daldal-text-muted: #787a83;
+  --daldal-border: #ece3e6;
+  --daldal-border-strong: #d9b7ca;
+  --daldal-input-bg: #fbf8f9;
+  --daldal-success: #357a60;
+  --daldal-error: #b84d66;
+  --daldal-error-soft: #fbecef;
 }
 
 @theme inline {
@@ -14,7 +31,7 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0a0a0a;
+    --background: #151417;
     --foreground: #ededed;
   }
 }
