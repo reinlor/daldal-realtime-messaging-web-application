@@ -1,11 +1,75 @@
+"use client";
+
 import Link from "next/link";
 import Image from "next/image";
 import { ArrowLeft } from "lucide-react";
+import { FormEvent, useState } from "react";
+import { useRouter } from "next/navigation";
 import Logo from "@/public/icons/Logo.svg";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import { createClient } from "@/utils/supabase/client";
 
 export default function SignupPage() {
+  const router = useRouter();
+  const supabase = createClient();
+  const [form, setForm] = useState({
+    firstName: "",
+    lastName: "",
+    dateOfBirth: "",
+    email: "",
+    phone: "",
+    password: "",
+    confirmPassword: "",
+  });
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
+
+  function updateField(field: keyof typeof form, value: string) {
+    setForm((current) => ({ ...current, [field]: value }));
+  }
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+    setMessage("");
+
+    if (form.password !== form.confirmPassword) {
+      setError("Passwords do not match.");
+      return;
+    }
+
+    setIsLoading(true);
+    const { data, error: signUpError } = await supabase.auth.signUp({
+      email: form.email,
+      password: form.password,
+      options: {
+        data: {
+          first_name: form.firstName,
+          last_name: form.lastName,
+          date_of_birth: form.dateOfBirth,
+          phone: form.phone,
+        },
+      },
+    });
+
+    if (signUpError) {
+      setError(signUpError.message);
+      setIsLoading(false);
+      return;
+    }
+
+    if (data.session) {
+      router.push("/");
+      router.refresh();
+      return;
+    }
+
+    setMessage("Account created. Check your email to confirm your account before logging in.");
+    setIsLoading(false);
+  }
+
   return (
     <main className="min-h-screen bg-(--daldal-surface) text-(--daldal-text)">
       <section className="grid min-h-screen lg:grid-cols-[minmax(520px,0.95fr)_minmax(480px,1.05fr)]">
@@ -49,7 +113,7 @@ export default function SignupPage() {
               Join Daldal and stay connected with the people who matter.
             </p>
 
-            <form className="w-full max-w-2xl space-y-4">
+            <form className="w-full max-w-2xl space-y-4" onSubmit={handleSubmit}>
               <div className="grid gap-4 sm:grid-cols-2">
                 <Input
                   label="First Name"
@@ -58,6 +122,8 @@ export default function SignupPage() {
                   autoComplete="given-name"
                   placeholder="First name"
                   className="h-12"
+                  value={form.firstName}
+                  onChange={(event) => updateField("firstName", event.target.value)}
                   required
                 />
 
@@ -68,6 +134,8 @@ export default function SignupPage() {
                   autoComplete="family-name"
                   placeholder="Last name"
                   className="h-12"
+                  value={form.lastName}
+                  onChange={(event) => updateField("lastName", event.target.value)}
                   required
                 />
               </div>
@@ -80,6 +148,8 @@ export default function SignupPage() {
                   autoComplete="bday"
                   placeholder="YYYY-MM-DD"
                   className="h-12"
+                  value={form.dateOfBirth}
+                  onChange={(event) => updateField("dateOfBirth", event.target.value)}
                   required
                 />
 
@@ -90,6 +160,8 @@ export default function SignupPage() {
                   autoComplete="email"
                   placeholder="name@example.com"
                   className="h-12"
+                  value={form.email}
+                  onChange={(event) => updateField("email", event.target.value)}
                   required
                 />
               </div>
@@ -102,6 +174,8 @@ export default function SignupPage() {
                   autoComplete="tel"
                   placeholder="+63 555 123 4567"
                   className="h-12"
+                  value={form.phone}
+                  onChange={(event) => updateField("phone", event.target.value)}
                   required
                 />
 
@@ -113,6 +187,9 @@ export default function SignupPage() {
                   placeholder="Create a password"
                   className="h-12"
                   helperText="Use 8+ characters"
+                  minLength={8}
+                  value={form.password}
+                  onChange={(event) => updateField("password", event.target.value)}
                   required
                 />
               </div>
@@ -124,12 +201,26 @@ export default function SignupPage() {
                 autoComplete="new-password"
                 placeholder="Confirm password"
                 className="h-12"
+                value={form.confirmPassword}
+                onChange={(event) => updateField("confirmPassword", event.target.value)}
                 required
               />
 
+              {error ? (
+                <p role="alert" className="text-sm font-medium text-(--daldal-error)">
+                  {error}
+                </p>
+              ) : null}
+
+              {message ? (
+                <p role="status" className="text-sm font-medium text-(--daldal-success)">
+                  {message}
+                </p>
+              ) : null}
+
               <div className="pt-4">
-                <Button className="w-full" variant="primary" type="submit">
-                  Create Account
+                <Button className="w-full" variant="primary" type="submit" loading={isLoading}>
+                  {isLoading ? "Creating account..." : "Create Account"}
                 </Button>
               </div>
 
