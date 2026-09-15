@@ -9,41 +9,48 @@ export default function ForgotPasswordPage() {
   return (
     <main className="min-h-screen bg-(--daldal-surface) text-(--daldal-text)">
       <section className="flex min-h-screen items-center justify-center px-6 py-10">
-        <div className="w-full max-w-xl rounded-[2rem] border border-(--daldal-border) bg-(--daldal-surface) p-8 shadow-sm sm:p-10">
-          <div className="mb-7 flex items-center justify-between">
-            <Link
-              href="/login"
-              aria-label="Back to login"
-              className="inline-flex items-center gap-2 rounded-full border border-(--daldal-border) bg-(--daldal-surface-soft) px-4 py-2 text-sm font-semibold text-(--daldal-text-soft) transition hover:bg-(--daldal-surface-soft-2) hover:text-(--daldal-text) focus:outline-none focus-visible:ring-4 focus-visible:ring-(--daldal-primary)"
+        <div className="w-full max-w-xl rounded-4xl border border-(--daldal-border) bg-(--daldal-surface) p-8 shadow-sm sm:p-10">
+          {/* Card Header Section */}
+          <header className="mb-8">
+            <nav
+              className="mb-7 flex items-center justify-between"
+              aria-label="Page navigation"
             >
-              <ArrowLeft className="h-4 w-4" />
-              <span>Back to Login</span>
-            </Link>
+              <Link
+                href="/login"
+                aria-label="Back to login"
+                className="inline-flex items-center gap-2 rounded-full border border-(--daldal-border) bg-(--daldal-surface-soft) px-4 py-2 text-sm font-semibold text-(--daldal-text-soft) transition hover:bg-(--daldal-surface-soft-2) hover:text-(--daldal-text) focus:outline-none focus-visible:ring-4 focus-visible:ring-(--daldal-primary)"
+              >
+                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                <span>Back to Login</span>
+              </Link>
 
-            <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-(--daldal-text) text-(--daldal-surface)">
-              <Image
-                src={Logo}
-                alt="Daldal logo"
-                className="h-full w-full object-contain"
-                priority
-              />
-            </span>
-          </div>
+              <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-(--daldal-text) text-(--daldal-surface)">
+                <Image
+                  src={Logo}
+                  alt="Daldal logo"
+                  className="h-full w-full object-contain"
+                  priority
+                />
+              </span>
+            </nav>
 
-          <div className="mb-8">
-            <span className="mb-6 inline-flex items-center rounded-full border border-(--daldal-border) bg-(--daldal-surface-soft) px-4 py-2 text-xs font-bold uppercase tracking-[0.2em] text-(--daldal-text-soft)">
-              Reset access
-            </span>
-            <h1 className="text-balance text-4xl font-black leading-tight tracking-[-0.035em] text-(--daldal-text)">
-              Reset your password
-            </h1>
-          </div>
+            <div>
+              <span className="mb-6 inline-flex items-center rounded-full border border-(--daldal-border) bg-(--daldal-surface-soft) px-4 py-2 text-xs font-bold uppercase tracking-[0.2em] text-(--daldal-text-soft)">
+                Reset access
+              </span>
+              <h1 className="text-balance text-4xl font-black leading-tight tracking-[-0.035em] text-(--daldal-text)">
+                Reset your password
+              </h1>
+            </div>
 
-          <p className="mb-8 text-sm leading-6 text-(--daldal-text-soft)">
-            Enter the email address connected to your Daldal account and we’ll
-            help you get back in.
-          </p>
+            <p className="mt-4 text-sm leading-6 text-(--daldal-text-soft)">
+              Enter the email address connected to your Daldal account and we’ll
+              help you get back in.
+            </p>
+          </header>
 
+          {/* Reset Request Form */}
           <form className="space-y-5">
             <Input
               label="Email Address"
@@ -60,7 +67,8 @@ export default function ForgotPasswordPage() {
             </Button>
           </form>
 
-          <div className="pt-6 text-sm text-(--daldal-text-muted)">
+          {/* Card Footer */}
+          <footer className="pt-6 text-sm text-(--daldal-text-muted)">
             Remember your password?{" "}
             <Link
               href="/login"
@@ -68,7 +76,7 @@ export default function ForgotPasswordPage() {
             >
               Log in
             </Link>
-          </div>
+          </footer>
         </div>
       </section>
     </main>
