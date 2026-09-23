@@ -1,10 +1,42 @@
+"use client";
+
 import Link from "next/link";
 import Image from "next/image";
+import { FormEvent, useState } from "react";
+import { useRouter } from "next/navigation";
 import Logo from "@/public/icons/Logo.svg";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import { createClient } from "@/utils/supabase/client";
 
 export default function LoginPage() {
+  const router = useRouter();
+  const supabase = createClient();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+    setIsLoading(true);
+
+    const { error: signInError } = await supabase.auth.signInWithPassword({
+      email,
+      password,
+    });
+
+    if (signInError) {
+      setError(signInError.message);
+      setIsLoading(false);
+      return;
+    }
+
+    router.push("/");
+    router.refresh();
+  }
+
   return (
     <main className="min-h-screen bg-(--daldal-surface) text-(--daldal-text)">
       <div className="grid min-h-screen lg:grid-cols-[minmax(520px,0.95fr)_minmax(480px,1.05fr)]">
@@ -43,14 +75,16 @@ export default function LoginPage() {
             </header>
 
             {/* Authentication Form */}
-            <form className="w-full max-w-xl space-y-5">
+            <form onSubmit={handleSubmit} className="w-full max-w-xl space-y-5">
               <Input
-                label="Email or phone number"
-                id="email-or-phone"
+                label="Username or Email"
+                id="username-or-email"
                 type="text"
                 autoComplete="username"
-                placeholder="name@example.com"
+                placeholder="Username or email"
                 className="h-12"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
                 required
               />
 
@@ -61,8 +95,19 @@ export default function LoginPage() {
                 autoComplete="current-password"
                 placeholder="••••••••"
                 className="h-12"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
                 required
               />
+
+              {error && (
+                <p
+                  role="alert"
+                  className="text-sm font-medium text-(--daldal-error)"
+                >
+                  {error}
+                </p>
+              )}
 
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <Link
@@ -74,8 +119,13 @@ export default function LoginPage() {
               </div>
 
               <div className="pt-4">
-                <Button className="w-full" variant="primary" type="submit">
-                  Log in
+                <Button
+                  className="w-full"
+                  variant="primary"
+                  type="submit"
+                  loading={isLoading}
+                >
+                  {isLoading ? "Logging in..." : "Log in"}
                 </Button>
               </div>
 
