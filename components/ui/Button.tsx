@@ -5,6 +5,7 @@ type ButtonVariant = "primary" | "secondary" | "ghost";
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant;
   loading?: boolean;
+  iconOnly?: boolean;
   leftIcon?: React.ReactNode;
   rightIcon?: React.ReactNode;
 }
@@ -23,6 +24,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
     {
       variant = "primary",
       loading = false,
+      iconOnly = false,
       leftIcon,
       rightIcon,
       className = "",
@@ -41,7 +43,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         type={type}
         disabled={isDisabled}
         aria-busy={loading || undefined}
-        className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold transition-all duration-200 ease-out focus:outline-none focus-visible:ring-4 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-70 ${variantStyles[variant]} ${className}`}
+        className={`inline-flex min-h-11 items-center justify-center ${iconOnly ? "gap-0" : "gap-2"} rounded-xl px-5 py-3 text-sm font-semibold transition-all duration-200 ease-out focus:outline-none focus-visible:ring-4 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-70 ${variantStyles[variant]} ${className}`}
         {...props}
       >
         {loading ? (
@@ -50,12 +52,12 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
             aria-label="Loading"
           />
         ) : (
-          leftIcon
+          <span className="shrink-0">{leftIcon}</span>
         )}
 
         <span className="leading-none">{children}</span>
 
-        {!loading && rightIcon}
+        {!loading && <span className="shrink-0">{rightIcon}</span>}
       </button>
     );
   },
