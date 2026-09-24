@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useMemo, useState } from "react";
+import React,{ SubmitEvent, useMemo, useCallback, useState } from "react";
 import {
   Check,
   Info,
@@ -142,7 +142,7 @@ const initialChats: Chat[] = [
 ];
 
 // Shared initials-based avatar used in the sidebar, header, and message feed.
-function Avatar({
+const Avatar = React.memo(function Avatar({
   chat,
   small = false,
 }: {
@@ -157,7 +157,7 @@ function Avatar({
       {chat.initials}
     </span>
   );
-}
+})
 
 export default function MessagesPage() {
   // Conversation state and controls for the client-side demo experience.
@@ -169,7 +169,9 @@ export default function MessagesPage() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
   // Derive the selected conversation and filtered sidebar rows from state.
-  const activeChat = chats.find((chat) => chat.id === activeChatId) ?? chats[0];
+  const activeChat = useMemo(
+    () => chats.find((chat) => chat.id === activeChatId) ?? chats[0],
+    [chats, activeChatId])
   const visibleChats = useMemo(
     () =>
       chats.filter(
@@ -181,16 +183,15 @@ export default function MessagesPage() {
   );
 
   // Selecting a conversation also clears its unread count.
-  function selectChat(id: string) {
+  const selectChat = useCallback((id: string) => {
     setActiveChatId(id);
     setChats((current) =>
       current.map((chat) => (chat.id === id ? { ...chat, unread: 0 } : chat)),
     );
     setIsSidebarOpen(false);
-  }
-
+  }, [])
   // Add a local sent message, mark the chat read, and move it to the top.
-  function sendMessage(event: FormEvent<HTMLFormElement>) {
+  const sendMessage = useCallback((event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     const text = draft.trim();
     if (!text) return;
@@ -220,7 +221,7 @@ export default function MessagesPage() {
       ];
     });
     setDraft("");
-  }
+  }, [draft, activeChat.id])
 
   return (
     <main className="flex h-screen overflow-hidden bg-(--daldal-surface) text-(--daldal-text)">
