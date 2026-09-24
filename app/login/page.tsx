@@ -63,12 +63,12 @@ export default function LoginPage() {
                 <span className="mb-6 inline-flex items-center rounded-full border border-(--daldal-border) bg-(--daldal-surface-soft) px-4 py-2 text-xs font-bold uppercase tracking-[0.2em] text-(--daldal-text-soft)">
                   Welcome back
                 </span>
-                <h1 className="max-w-120 text-balance text-5xl font-black leading-[1.05] tracking-[-0.045em] text-(--daldal-text) sm:text-6xl">
+                <h1 className="max-w-120 text-balance text-4xl font-black leading-[1.05] tracking-[-0.045em] text-(--daldal-text) md:text-6xl">
                   Talk, laugh, Daldal.
                 </h1>
               </div>
 
-              <p className="mt-4 max-w-lg text-base leading-7 text-(--daldal-text-soft)">
+              <p className="mt-4 max-w-lg text-sm md:text-base leading-7 text-(--daldal-text-soft)">
                 The personal messaging app for staying close to the people who
                 matter — chat, share, and enjoy everyday daldalan.
               </p>

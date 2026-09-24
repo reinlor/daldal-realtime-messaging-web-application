@@ -19,7 +19,7 @@ export default function ForgotPasswordPage() {
               <Link
                 href="/login"
                 aria-label="Back to login"
-                className="inline-flex items-center gap-2 rounded-full border border-(--daldal-border) bg-(--daldal-surface-soft) px-4 py-2 text-sm font-semibold text-(--daldal-text-soft) transition hover:bg-(--daldal-surface-soft-2) hover:text-(--daldal-text) focus:outline-none focus-visible:ring-4 focus-visible:ring-(--daldal-primary)"
+                className="inline-flex items-center gap-1 md:gap-2 rounded-full border border-(--daldal-border) bg-(--daldal-surface-soft) px-4 py-2 text-xs md:text-sm font-semibold text-(--daldal-text-soft) transition hover:bg-(--daldal-surface-soft-2) hover:text-(--daldal-text) focus:outline-none focus-visible:ring-4 focus-visible:ring-(--daldal-primary)"
               >
                 <ArrowLeft className="h-4 w-4" aria-hidden="true" />
                 <span>Back to Login</span>
@@ -39,12 +39,12 @@ export default function ForgotPasswordPage() {
               <span className="mb-6 inline-flex items-center rounded-full border border-(--daldal-border) bg-(--daldal-surface-soft) px-4 py-2 text-xs font-bold uppercase tracking-[0.2em] text-(--daldal-text-soft)">
                 Reset access
               </span>
-              <h1 className="text-balance text-4xl font-black leading-tight tracking-[-0.035em] text-(--daldal-text)">
+              <h1 className="text-balance text-2xl md:text-4xl font-black leading-tight tracking-[-0.035em] text-(--daldal-text)">
                 Reset your password
               </h1>
             </div>
 
-            <p className="mt-4 text-sm leading-6 text-(--daldal-text-soft)">
+            <p className="mt-4 text-[14px] md:text-sm leading-6 text-(--daldal-text-soft)">
               Enter the email address connected to your Daldal account and we’ll
               help you get back in.
             </p>

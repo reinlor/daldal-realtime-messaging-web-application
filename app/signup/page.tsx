@@ -86,7 +86,7 @@ export default function SignupPage() {
             <Link
               href="/login"
               aria-label="Back to login"
-              className="inline-flex items-center gap-2 rounded-full border border-(--daldal-border) bg-(--daldal-surface-soft) px-4 py-2 text-sm font-semibold text-(--daldal-text-soft) transition hover:bg-(--daldal-surface-soft-2) hover:text-(--daldal-text) focus:outline-none focus-visible:ring-4 focus-visible:ring-(--daldal-primary)"
+              className="inline-flex items-center gap-1 md:gap-2 rounded-full border border-(--daldal-border) bg-(--daldal-surface-soft) px-4 py-2 text-[10px] md:text-sm font-semibold text-(--daldal-text-soft) transition hover:bg-(--daldal-surface-soft-2) hover:text-(--daldal-text) focus:outline-none focus-visible:ring-4 focus-visible:ring-(--daldal-primary)"
             >
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
               <span>Back to Login</span>
@@ -111,12 +111,12 @@ export default function SignupPage() {
             <span className="mb-6 inline-flex items-center rounded-full border border-(--daldal-border) bg-(--daldal-surface-soft) px-4 py-2 text-xs font-bold uppercase tracking-[0.2em] text-(--daldal-text-soft)">
               Create your account
             </span>
-            <h1 className="max-w-120 text-balance text-5xl font-black leading-[1.05] tracking-[-0.045em] text-(--daldal-text) sm:text-6xl">
+            <h1 className="max-w-120 text-balance text-4xl font-black leading-[1.05] tracking-[-0.045em] text-(--daldal-text) md:text-6xl">
               Create your Daldal account
             </h1>
           </div>
 
-          <p className="mt-4 max-w-xl text-base leading-7 text-(--daldal-text-soft)">
+          <p className="mt-4 max-w-xl text-sm md:text-base leading-7 text-(--daldal-text-soft)">
             Join Daldal and stay connected with the people who matter.
           </p>
         </header>
