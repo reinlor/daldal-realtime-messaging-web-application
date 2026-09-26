@@ -1,6 +1,6 @@
 "use client";
 
-import React,{ SubmitEvent, useMemo, useCallback, useState } from "react";
+import { SubmitEvent, useState } from "react";
 import {
   Check,
   Info,
@@ -142,7 +142,7 @@ const initialChats: Chat[] = [
 ];
 
 // Shared initials-based avatar used in the sidebar, header, and message feed.
-const Avatar = React.memo(function Avatar({
+function Avatar({
   chat,
   small = false,
 }: {
@@ -157,7 +157,7 @@ const Avatar = React.memo(function Avatar({
       {chat.initials}
     </span>
   );
-})
+}
 
 export default function MessagesPage() {
   // Conversation state and controls for the client-side demo experience.
@@ -169,29 +169,22 @@ export default function MessagesPage() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
   // Derive the selected conversation and filtered sidebar rows from state.
-  const activeChat = useMemo(
-    () => chats.find((chat) => chat.id === activeChatId) ?? chats[0],
-    [chats, activeChatId])
-  const visibleChats = useMemo(
-    () =>
-      chats.filter(
-        (chat) =>
-          chat.name.toLowerCase().includes(search.toLowerCase()) &&
-          (filter === "all" || chat.unread > 0),
-      ),
-    [chats, filter, search],
-  );
+  const activeChat = chats.find((chat) => chat.id === activeChatId) ?? chats[0];
+  const visibleChats = chats.filter(
+    (chat) =>
+      chat.name.toLowerCase().includes(search.toLowerCase()) &&
+      (filter === "all" || chat.unread > 0))
 
   // Selecting a conversation also clears its unread count.
-  const selectChat = useCallback((id: string) => {
+  const selectChat = (id: string) => {
     setActiveChatId(id);
     setChats((current) =>
       current.map((chat) => (chat.id === id ? { ...chat, unread: 0 } : chat)),
     );
     setIsSidebarOpen(false);
-  }, [])
+  }
   // Add a local sent message, mark the chat read, and move it to the top.
-  const sendMessage = useCallback((event: SubmitEvent<HTMLFormElement>) => {
+  const sendMessage = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     const text = draft.trim();
     if (!text) return;
@@ -206,12 +199,12 @@ export default function MessagesPage() {
       const updatedChats = current.map((chat) =>
         chat.id === activeChat.id
           ? {
-              ...chat,
-              lastMessage: text,
-              timestamp: "1m",
-              unread: 0,
-              messages: [...chat.messages, message],
-            }
+            ...chat,
+            lastMessage: text,
+            timestamp: "1m",
+            unread: 0,
+            messages: [...chat.messages, message],
+          }
           : chat,
       );
 
@@ -221,7 +214,7 @@ export default function MessagesPage() {
       ];
     });
     setDraft("");
-  }, [draft, activeChat.id])
+  }
 
   return (
     <main className="flex h-screen overflow-hidden bg-(--daldal-surface) text-(--daldal-text)">
