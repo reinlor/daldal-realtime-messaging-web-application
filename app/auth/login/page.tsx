@@ -111,7 +111,7 @@ export default function LoginPage() {
 
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <Link
-                  href="/forgotpass"
+                  href="/auth/forgotpass"
                   className="text-sm font-semibold text-(--daldal-text-soft) transition hover:text-(--daldal-text)"
                 >
                   Forgot password?
@@ -133,7 +133,7 @@ export default function LoginPage() {
               <footer className="pt-2 text-sm text-(--daldal-text-muted)">
                 New to Daldal?{" "}
                 <Link
-                  href="/signup"
+                  href="/auth/signup"
                   className="font-bold text-(--daldal-text) hover:text-(--daldal-text-soft)"
                 >
                   Create an account

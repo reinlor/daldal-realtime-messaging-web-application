@@ -84,7 +84,7 @@ export default function SignupPage() {
             aria-label="Page navigation"
           >
             <Link
-              href="/login"
+              href="/auth/login"
               aria-label="Back to login"
               className="inline-flex items-center gap-1 md:gap-2 rounded-full border border-(--daldal-border) bg-(--daldal-surface-soft) px-4 py-2 text-[10px] md:text-sm font-semibold text-(--daldal-text-soft) transition hover:bg-(--daldal-surface-soft-2) hover:text-(--daldal-text) focus:outline-none focus-visible:ring-4 focus-visible:ring-(--daldal-primary)"
             >
@@ -237,7 +237,7 @@ export default function SignupPage() {
           <footer className="pt-2 text-center text-sm text-(--daldal-text-muted) sm:text-left">
             Already have an account?{" "}
             <Link
-              href="/login"
+              href="/auth/login"
               className="font-bold text-(--daldal-text) hover:text-(--daldal-text-soft)"
             >
               Log in
