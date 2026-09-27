@@ -14,7 +14,7 @@
 
 "use client";
 
-import { FormEvent, useState, use } from "react";
+import { SubmitEvent, useState, use } from "react";
 import { Check, Info, Menu, Paperclip, SendHorizontal, X } from "lucide-react";
 import { notFound } from "next/navigation";
 
@@ -39,7 +39,7 @@ export default function ChatRoomPage({ params }: ChatPageProps) {
   const [chat, setChat] = useState(initialChat);
   const [draft, setDraft] = useState("");
 
-  const sendMessage = (event: FormEvent<HTMLFormElement>) => {
+  const sendMessage = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     const text = draft.trim();
     if (!text) return;
