@@ -22,6 +22,7 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Avatar } from "@/components/ui/Avatar";
 import { initialChats, Message } from "@/data/mockdata";
+import { useSidebar } from "@/context/SidebarContext";
 
 interface ChatPageProps {
   params: Promise<{ chatId: string }>;
@@ -29,6 +30,7 @@ interface ChatPageProps {
 
 export default function ChatRoomPage({ params }: ChatPageProps) {
   const { chatId } = use(params);
+  const { setIsSidebarOpen } = useSidebar();
 
   // Retrieve mock conversation
   const initialChat = initialChats.find((c) => c.id === chatId);
@@ -69,6 +71,7 @@ export default function ChatRoomPage({ params }: ChatPageProps) {
           <Button
             type="button"
             aria-label="Open chats menu"
+            onClick={() => setIsSidebarOpen(true)}
             variant="secondary"
             iconOnly
             className="h-10 min-h-10 w-10 cursor-pointer p-0 lg:hidden"
@@ -118,29 +121,25 @@ export default function ChatRoomPage({ params }: ChatPageProps) {
           {chat.messages.map((message) => (
             <article
               key={message.id}
-              className={`flex items-end gap-2 ${
-                message.isSent ? "justify-end" : "justify-start"
-              }`}
+              className={`flex items-end gap-2 ${message.isSent ? "justify-end" : "justify-start"
+                }`}
             >
               {!message.isSent ? <Avatar chat={chat} small /> : null}
               <div
-                className={`max-w-[78%] sm:max-w-[65%] ${
-                  message.isSent ? "items-end" : "items-start"
-                }`}
+                className={`max-w-[78%] sm:max-w-[65%] ${message.isSent ? "items-end" : "items-start"
+                  }`}
               >
                 <div
-                  className={`rounded-2xl px-4 py-3 text-sm leading-6 ${
-                    message.isSent
+                  className={`rounded-2xl px-4 py-3 text-sm leading-6 ${message.isSent
                       ? "rounded-br-md bg-(--daldal-primary)"
                       : "rounded-bl-md bg-(--daldal-surface) shadow-sm"
-                  }`}
+                    }`}
                 >
                   {message.text}
                 </div>
                 <div
-                  className={`mt-1 flex items-center gap-1 text-[10px] text-(--daldal-text-muted) ${
-                    message.isSent ? "justify-end" : ""
-                  }`}
+                  className={`mt-1 flex items-center gap-1 text-[10px] text-(--daldal-text-muted) ${message.isSent ? "justify-end" : ""
+                    }`}
                 >
                   <time>{message.timestamp}</time>
                   {message.isSent ? (

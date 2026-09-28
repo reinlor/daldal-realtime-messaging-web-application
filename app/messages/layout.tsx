@@ -9,15 +9,16 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Avatar } from "@/components/ui/Avatar";
 import { initialChats } from "@/data/mockdata";
+import { SidebarProvider, useSidebar } from "@/context/SidebarContext";
 
-export default function ChatsLayout({ children }: { children: ReactNode }) {
+function ChatsLayoutContent({ children }: { children: ReactNode }) {
   const params = useParams();
   const activeChatId = params?.chatId as string;
 
-  const [chats, setChats] = useState(initialChats);
+  const { isSidebarOpen, setIsSidebarOpen } = useSidebar();
+  const [chats] = useState(initialChats);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<"all" | "unread">("all");
-  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
   const visibleChats = chats.filter(
     (chat) =>
@@ -27,7 +28,7 @@ export default function ChatsLayout({ children }: { children: ReactNode }) {
 
   return (
     <main className="flex h-screen overflow-hidden bg-(--daldal-surface) text-(--daldal-text)">
-      {/* Mobile backdrop */}
+      {/* Mobile backdrop overlay */}
       {isSidebarOpen ? (
         <button
           type="button"
@@ -175,16 +176,18 @@ export default function ChatsLayout({ children }: { children: ReactNode }) {
               );
             })}
           </ul>
-          {visibleChats.length === 0 ? (
-            <p className="px-3 py-8 text-center text-sm text-(--daldal-text-muted)">
-              No conversations found.
-            </p>
-          ) : null}
         </section>
       </aside>
 
-      {/* Dynamic Route Content */}
       <div className="flex min-w-0 flex-1 flex-col">{children}</div>
     </main>
+  );
+}
+
+export default function ChatsLayout({ children }: { children: ReactNode }) {
+  return (
+    <SidebarProvider>
+      <ChatsLayoutContent>{children}</ChatsLayoutContent>
+    </SidebarProvider>
   );
 }
