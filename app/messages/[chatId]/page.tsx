@@ -1,11 +1,11 @@
 // Copyright 2026 Rehneil Lor, Jordan Colinco
-// 
+//
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
-// 
+//
 //     https://www.apache.org/licenses/LICENSE-2.0
-// 
+//
 // Unless required by applicable law or agreed to in writing, software
 // distributed under the License is distributed on an "AS IS" BASIS,
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
@@ -15,13 +15,13 @@
 "use client";
 
 import { SubmitEvent, useState, use } from "react";
-import { Check, Info, Menu, Paperclip, SendHorizontal, X } from "lucide-react";
+import { Check, Info, Menu, Paperclip, SendHorizontal } from "lucide-react";
 import { notFound } from "next/navigation";
 
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Avatar } from "@/components/ui/Avatar";
-import { initialChats, Message } from "@/data/mockdata";
+import { Message } from "@/data/mockdata";
 import { useSidebar } from "@/context/SidebarContext";
 
 interface ChatPageProps {
@@ -30,15 +30,12 @@ interface ChatPageProps {
 
 export default function ChatRoomPage({ params }: ChatPageProps) {
   const { chatId } = use(params);
-  const { setIsSidebarOpen } = useSidebar();
-
-  // Retrieve mock conversation
-  const initialChat = initialChats.find((c) => c.id === chatId);
-  if (!initialChat) {
+  const { setIsSidebarOpen, chats, setChats } = useSidebar();
+  const chat = chats.find((conversation) => conversation.id === chatId);
+  if (!chat) {
     notFound();
   }
 
-  const [chat, setChat] = useState(initialChat);
   const [draft, setDraft] = useState("");
 
   const sendMessage = (event: SubmitEvent<HTMLFormElement>) => {
@@ -47,18 +44,24 @@ export default function ChatRoomPage({ params }: ChatPageProps) {
     if (!text) return;
 
     const newMessage: Message = {
-      id: `${chat.id}-${Date.now()}`,
+      id: `${chat.id}-${chat.messages.length + 1}`,
       text,
       timestamp: "1m",
       isSent: true,
     };
 
-    setChat((prev) => ({
-      ...prev,
-      lastMessage: text,
-      timestamp: "1m",
-      messages: [...prev.messages, newMessage],
-    }));
+    setChats((previous) =>
+      previous.map((conversation) =>
+        conversation.id === chat.id
+          ? {
+              ...conversation,
+              lastMessage: text,
+              timestamp: "now",
+              messages: [...conversation.messages, newMessage],
+            }
+          : conversation,
+      ),
+    );
 
     setDraft("");
   };
@@ -121,25 +124,29 @@ export default function ChatRoomPage({ params }: ChatPageProps) {
           {chat.messages.map((message) => (
             <article
               key={message.id}
-              className={`flex items-end gap-2 ${message.isSent ? "justify-end" : "justify-start"
-                }`}
+              className={`flex items-end gap-2 ${
+                message.isSent ? "justify-end" : "justify-start"
+              }`}
             >
               {!message.isSent ? <Avatar chat={chat} small /> : null}
               <div
-                className={`max-w-[78%] sm:max-w-[65%] ${message.isSent ? "items-end" : "items-start"
-                  }`}
+                className={`max-w-[78%] sm:max-w-[65%] ${
+                  message.isSent ? "items-end" : "items-start"
+                }`}
               >
                 <div
-                  className={`rounded-2xl px-4 py-3 text-sm leading-6 ${message.isSent
+                  className={`rounded-2xl px-4 py-3 text-sm leading-6 ${
+                    message.isSent
                       ? "rounded-br-md bg-(--daldal-primary)"
                       : "rounded-bl-md bg-(--daldal-surface) shadow-sm"
-                    }`}
+                  }`}
                 >
                   {message.text}
                 </div>
                 <div
-                  className={`mt-1 flex items-center gap-1 text-[10px] text-(--daldal-text-muted) ${message.isSent ? "justify-end" : ""
-                    }`}
+                  className={`mt-1 flex items-center gap-1 text-[10px] text-(--daldal-text-muted) ${
+                    message.isSent ? "justify-end" : ""
+                  }`}
                 >
                   <time>{message.timestamp}</time>
                   {message.isSent ? (

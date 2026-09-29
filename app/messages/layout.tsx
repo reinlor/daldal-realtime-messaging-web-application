@@ -2,28 +2,27 @@
 
 import { ReactNode, useState } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { Search, SquarePen } from "lucide-react";
 
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Avatar } from "@/components/ui/Avatar";
-import { initialChats } from "@/data/mockdata";
 import { SidebarProvider, useSidebar } from "@/context/SidebarContext";
 
 function ChatsLayoutContent({ children }: { children: ReactNode }) {
   const params = useParams();
+  const router = useRouter();
   const activeChatId = params?.chatId as string;
 
-  const { isSidebarOpen, setIsSidebarOpen } = useSidebar();
-  const [chats] = useState(initialChats);
+  const { isSidebarOpen, setIsSidebarOpen, chats } = useSidebar();
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<"all" | "unread">("all");
 
   const visibleChats = chats.filter(
     (chat) =>
       chat.name.toLowerCase().includes(search.toLowerCase()) &&
-      (filter === "all" || chat.unread > 0)
+      (filter === "all" || chat.unread > 0),
   );
 
   return (
@@ -57,6 +56,10 @@ function ChatsLayoutContent({ children }: { children: ReactNode }) {
               type="button"
               aria-label="New message"
               title="New message"
+              onClick={() => {
+                setIsSidebarOpen(false);
+                router.push("/messages/new");
+              }}
               iconOnly
               leftIcon={<SquarePen className="h-4 w-4" />}
               className="h-10 min-h-10 w-10 cursor-pointer p-0"
