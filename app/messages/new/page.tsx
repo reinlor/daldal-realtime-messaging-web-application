@@ -1,54 +1,153 @@
 "use client";
 
-import { SubmitEvent, useState } from "react";
+import { SubmitEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Menu, Search, SendHorizontal } from "lucide-react";
 
-import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
-import { Message } from "@/data/mockdata";
 import { useSidebar } from "@/context/SidebarContext";
+import { createClient } from "@/utils/supabase/client";
+
+interface Profile {
+  id: string;
+  display_name: string;
+  avatar_url: string | null;
+}
 
 export default function NewMessagePage() {
   const router = useRouter();
-  const { chats, setChats, setIsSidebarOpen } = useSidebar();
+  const supabase = createClient();
+  const { setIsSidebarOpen, refreshChats } = useSidebar();
+
   const [search, setSearch] = useState("");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [profiles, setProfiles] = useState<Profile[]>([]);
+  const [selectedPerson, setSelectedPerson] = useState<Profile | null>(null);
   const [draft, setDraft] = useState("");
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  const [isSearching, setIsSearching] = useState(false);
+  const [isSending, setIsSending] = useState(false);
 
-  const people = chats.filter((chat) => !chat.isGroup);
-  const visiblePeople = people.filter((person) =>
-    person.name.toLowerCase().includes(search.trim().toLowerCase()),
-  );
-  const selectedPerson = people.find((person) => person.id === selectedId);
+  // Get authenticated user ID
+  useEffect(() => {
+    async function getUser() {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (user) setCurrentUserId(user.id);
+    }
+    getUser();
+  }, []);
 
-  const sendMessage = (event: SubmitEvent<HTMLFormElement>) => {
+  // Query profiles based on search input
+  useEffect(() => {
+    async function searchProfiles() {
+      if (!search.trim() || !currentUserId) {
+        setProfiles([]);
+        return;
+      }
+
+      setIsSearching(true);
+      const { data, error } = await supabase
+        .from("profiles")
+        .select("id, display_name, avatar_url")
+        .neq("id", currentUserId)
+        .ilike("display_name", `%${search.trim()}%`)
+        .limit(10);
+
+      if (error) {
+        console.error("Error searching profiles:", error.message);
+      } else {
+        setProfiles(data || []);
+      }
+      setIsSearching(false);
+    }
+
+    const timer = setTimeout(searchProfiles, 300);
+    return () => clearTimeout(timer);
+  }, [search, currentUserId]);
+
+  // Find or Create Conversation & Send Message
+  const sendMessage = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     const text = draft.trim();
-    if (!selectedPerson || !text) return;
+    if (!selectedPerson || !text || !currentUserId || isSending) return;
 
-    const message: Message = {
-      id: `${selectedPerson.id}-${selectedPerson.messages.length + 1}`,
-      text,
-      timestamp: "now",
-      isSent: true,
-    };
+    setIsSending(false);
+    setIsSending(true);
 
-    setChats((previous) =>
-      previous.map((chat) =>
-        chat.id === selectedPerson.id
-          ? {
-              ...chat,
-              lastMessage: text,
-              timestamp: "now",
-              messages: [...chat.messages, message],
-            }
-          : chat,
-      ),
-    );
-    setIsSidebarOpen(false);
-    router.push(`/messages/${selectedPerson.id}`);
+    try {
+      const { data: myMemberships } = await supabase
+        .from("conversation_members")
+        .select("conversation_id")
+        .eq("user_id", currentUserId);
+
+      let targetConversationId: string | null = null;
+
+      if (myMemberships && myMemberships.length > 0) {
+        const myConvIds = myMemberships.map((m) => m.conversation_id);
+
+        const { data: recipientMemberships } = await supabase
+          .from("conversation_members")
+          .select("conversation_id")
+          .eq("user_id", selectedPerson.id)
+          .in("conversation_id", myConvIds);
+
+        if (recipientMemberships && recipientMemberships.length > 0) {
+          const sharedIds = recipientMemberships.map((r) => r.conversation_id);
+
+          const { data: existingConv } = await supabase
+            .from("conversations")
+            .select("id")
+            .in("id", sharedIds)
+            .eq("is_group", false)
+            .maybeSingle(); 
+
+          if (existingConv) {
+            targetConversationId = existingConv.id;
+          }
+        }
+      }
+
+      // Create conversation if it doesn't exist
+      if (!targetConversationId) {
+        const { data: newConv, error: convErr } = await supabase
+          .from("conversations")
+          .insert({ is_group: false })
+          .select("id")
+          .single();
+
+        if (convErr || !newConv) throw convErr;
+        targetConversationId = newConv.id;
+
+        // Add both members
+        const { error: memberErr } = await supabase
+          .from("conversation_members")
+          .insert([
+            { conversation_id: targetConversationId, user_id: currentUserId },
+            { conversation_id: targetConversationId, user_id: selectedPerson.id },
+          ]);
+
+        if (memberErr) throw memberErr;
+      }
+
+      // 4. Send message
+      const { error: msgErr } = await supabase.from("messages").insert({
+        conversation_id: targetConversationId,
+        sender_id: currentUserId,
+        content: text,
+      });
+
+      if (msgErr) throw msgErr;
+
+      await refreshChats();
+      setIsSidebarOpen(false);
+      router.push(`/messages/${targetConversationId}`);
+    } catch (err: unknown) {
+      const error = err as Error;
+      console.error("Failed to send message:", error.message);
+      setIsSending(false);
+    }
   };
 
   return (
@@ -76,10 +175,12 @@ export default function NewMessagePage() {
             </span>
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
               {selectedPerson ? (
-                <span className="inline-flex max-w-full items-center gap-2 rounded-full bg-(--daldal-surface-soft-2) py-1 pl-1 pr-3 text-sm font-medium">
-                  <Avatar chat={selectedPerson} small />
+                <span className="inline-flex max-w-full items-center gap-2 rounded-full bg-(--daldal-surface-soft-2) py-1 pl-2 pr-3 text-sm font-medium">
+                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-(--daldal-primary) text-xs font-bold">
+                    {selectedPerson.display_name.charAt(0).toUpperCase()}
+                  </span>
                   <span className="max-w-40 truncate">
-                    {selectedPerson.name}
+                    {selectedPerson.display_name}
                   </span>
                 </span>
               ) : null}
@@ -93,7 +194,7 @@ export default function NewMessagePage() {
                   aria-label="Search people"
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}
-                  placeholder="Search people"
+                  placeholder="Search people by display name..."
                   className="h-11 cursor-text rounded-xl pl-10 pr-3"
                 />
               </div>
@@ -105,7 +206,7 @@ export default function NewMessagePage() {
             {selectedPerson ? (
               <button
                 type="button"
-                onClick={() => setSelectedId(null)}
+                onClick={() => setSelectedPerson(null)}
                 className="cursor-pointer text-xs font-semibold text-(--daldal-text-muted) hover:text-(--daldal-text)"
               >
                 Change recipient
@@ -114,45 +215,39 @@ export default function NewMessagePage() {
           </div>
 
           <div className="min-h-0 flex-1 overflow-y-auto">
-            {visiblePeople.length ? (
+            {isSearching ? (
+              <p className="px-3 py-8 text-center text-sm text-(--daldal-text-muted)">
+                Searching...
+              </p>
+            ) : profiles.length > 0 ? (
               <ul className="flex flex-col">
-                {visiblePeople.map((person) => {
-                  const isSelected = selectedId === person.id;
+                {profiles.map((person) => {
+                  const isSelected = selectedPerson?.id === person.id;
 
                   return (
                     <li key={person.id}>
                       <button
                         type="button"
                         aria-pressed={isSelected}
-                        onClick={() => setSelectedId(person.id)}
-                        className={`flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-3 text-left transition ${
-                          isSelected
+                        onClick={() => setSelectedPerson(person)}
+                        className={`flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-3 text-left transition ${isSelected
                             ? "bg-(--daldal-surface-soft-2)"
                             : "hover:bg-(--daldal-surface-soft)"
-                        }`}
+                          }`}
                       >
-                        <span className="relative">
-                          <Avatar chat={person} />
-                          {person.isOnline ? (
-                            <span className="absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-(--daldal-surface) bg-(--daldal-success)" />
-                          ) : null}
+                        <span className="flex h-10 w-10 items-center justify-center rounded-full bg-(--daldal-surface-soft-2) text-sm font-bold">
+                          {person.display_name.charAt(0).toUpperCase()}
                         </span>
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-sm font-semibold">
-                            {person.name}
-                          </span>
-                          <span className="mt-0.5 block truncate text-xs text-(--daldal-text-muted)">
-                            {person.isOnline
-                              ? "Active now"
-                              : person.lastMessage}
+                            {person.display_name}
                           </span>
                         </span>
                         <span
-                          className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${
-                            isSelected
+                          className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${isSelected
                               ? "border-(--daldal-primary-active) bg-(--daldal-primary-active) text-(--daldal-text)"
                               : "border-(--daldal-border-strong)"
-                          }`}
+                            }`}
                         >
                           {isSelected ? <Check className="h-3 w-3" /> : null}
                         </span>
@@ -163,7 +258,9 @@ export default function NewMessagePage() {
               </ul>
             ) : (
               <p className="px-3 py-8 text-center text-sm text-(--daldal-text-muted)">
-                No people found for “{search}”.
+                {search.trim()
+                  ? `No people found for "${search}".`
+                  : "Type a username above to find people."}
               </p>
             )}
           </div>
@@ -182,10 +279,10 @@ export default function NewMessagePage() {
               rows={2}
               value={draft}
               onChange={(event) => setDraft(event.target.value)}
-              disabled={!selectedPerson}
+              disabled={!selectedPerson || isSending}
               placeholder={
                 selectedPerson
-                  ? `Message ${selectedPerson.name}...`
+                  ? `Message ${selectedPerson.display_name}...`
                   : "Select a person to write a message"
               }
               className="min-h-11 min-w-0 flex-1 resize-y rounded-xl border border-(--daldal-border) bg-(--daldal-input-bg) px-4 py-3 text-sm text-(--daldal-text) outline-none transition placeholder:text-(--daldal-text-muted) focus:border-(--daldal-primary-active) focus:ring-4 focus:ring-(--daldal-primary) disabled:cursor-not-allowed disabled:opacity-60"
@@ -195,11 +292,13 @@ export default function NewMessagePage() {
               aria-label="Send message"
               title="Send message"
               iconOnly
-              disabled={!selectedPerson || !draft.trim()}
+              disabled={!selectedPerson || !draft.trim() || isSending}
               className="h-11 min-h-11 w-11 shrink-0 cursor-pointer p-0"
               leftIcon={<SendHorizontal className="h-5 w-5" />}
             >
-              <span className="sr-only">Send message</span>
+              <span className="sr-only">
+                {isSending ? "Sending..." : "Send message"}
+              </span>
             </Button>
           </form>
         </footer>

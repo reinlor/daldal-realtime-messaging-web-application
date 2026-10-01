@@ -47,11 +47,11 @@ export default function SignupPage() {
     const { data, error: signUpError } = await supabase.auth.signUp({
       email: form.email,
       password: form.password,
-      phone: form.phone,
       options: {
         data: {
           display_name: form.username,
           date_of_birth: form.dateOfBirth,
+          phone: form.phone,
         },
       },
     });

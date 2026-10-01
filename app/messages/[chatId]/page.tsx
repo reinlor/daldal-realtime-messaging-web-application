@@ -14,15 +14,23 @@
 
 "use client";
 
-import { SubmitEvent, useState, use } from "react";
+import { SubmitEvent, useState, useEffect, useRef, use } from "react";
 import { Check, Info, Menu, Paperclip, SendHorizontal } from "lucide-react";
 import { notFound } from "next/navigation";
 
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Avatar } from "@/components/ui/Avatar";
-import { Message } from "@/data/mockdata";
 import { useSidebar } from "@/context/SidebarContext";
+import { createClient } from "@/utils/supabase/client";
+
+interface DBMessage {
+  id: string;
+  conversation_id: string;
+  sender_id: string;
+  content: string;
+  created_at: string;
+}
 
 interface ChatPageProps {
   params: Promise<{ chatId: string }>;
@@ -30,45 +38,98 @@ interface ChatPageProps {
 
 export default function ChatRoomPage({ params }: ChatPageProps) {
   const { chatId } = use(params);
-  const { setIsSidebarOpen, chats, setChats } = useSidebar();
-  const chat = chats.find((conversation) => conversation.id === chatId);
-  if (!chat) {
-    notFound();
-  }
+  const supabase = createClient();
+  const { setIsSidebarOpen } = useSidebar();
 
+  const [messages, setMessages] = useState<DBMessage[]>([]);
   const [draft, setDraft] = useState("");
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  const sendMessage = (event: SubmitEvent<HTMLFormElement>) => {
+  // Auto-scroll to bottom of messages
+  const scrollToBottom = () => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  };
+
+  // 1. Fetch current user ID and initial messages
+  useEffect(() => {
+    async function initChat() {
+      setIsLoading(true);
+
+      // Get authenticated user
+      const { data: { user } } = await supabase.auth.getUser();
+      if (user) setCurrentUserId(user.id);
+
+      // Fetch message history for this conversation
+      const { data, error } = await supabase
+        .from("messages")
+        .select("*")
+        .eq("conversation_id", chatId)
+        .order("created_at", { ascending: true });
+
+      if (error) {
+        console.error("Failed to fetch messages:", error.message);
+      } else {
+        setMessages(data || []);
+      }
+      setIsLoading(false);
+    }
+
+    initChat();
+  }, [chatId]);
+
+  // 2. Realtime WebSocket Subscription
+  useEffect(() => {
+    const channel = supabase
+      .channel(`room:${chatId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "messages",
+          filter: `conversation_id=eq.${chatId}`,
+        },
+        (payload) => {
+          const newMessage = payload.new as DBMessage;
+          setMessages((prev) => [...prev, newMessage]);
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [chatId]);
+
+  // Auto-scroll whenever messages change
+  useEffect(() => {
+    scrollToBottom();
+  }, [messages]);
+
+  // 3. Send Message Handler
+  const sendMessage = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     const text = draft.trim();
-    if (!text) return;
-
-    const newMessage: Message = {
-      id: `${chat.id}-${chat.messages.length + 1}`,
-      text,
-      timestamp: "1m",
-      isSent: true,
-    };
-
-    setChats((previous) =>
-      previous.map((conversation) =>
-        conversation.id === chat.id
-          ? {
-              ...conversation,
-              lastMessage: text,
-              timestamp: "now",
-              messages: [...conversation.messages, newMessage],
-            }
-          : conversation,
-      ),
-    );
+    if (!text || !currentUserId) return;
 
     setDraft("");
+
+    const { error } = await supabase.from("messages").insert({
+      conversation_id: chatId,
+      sender_id: currentUserId,
+      content: text,
+    });
+
+    if (error) {
+      console.error("Failed to send message:", error.message);
+    }
   };
 
   return (
     <section className="flex h-full min-w-0 flex-1 flex-col">
-      {/* Active Conversation Header */}
+      {/* Header */}
       <header className="flex h-19 shrink-0 items-center justify-between border-b border-(--daldal-border) px-4 sm:px-8">
         <div className="flex min-w-0 items-center gap-3">
           <Button
@@ -82,26 +143,15 @@ export default function ChatRoomPage({ params }: ChatPageProps) {
           >
             <span className="sr-only">Open chats menu</span>
           </Button>
-          <span className="relative">
-            <Avatar chat={chat} />
-            {chat.isOnline ? (
-              <span className="absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-(--daldal-surface) bg-(--daldal-success)" />
-            ) : null}
-          </span>
           <div className="min-w-0">
             <h2 className="truncate text-sm font-bold sm:text-base">
-              {chat.name}
+              Chat Room
             </h2>
-            <p className="text-xs text-(--daldal-text-muted)">
-              {chat.isOnline ? "Online now" : "Last seen recently"}
-            </p>
           </div>
         </div>
         <div className="flex items-center gap-1">
           <Button
             type="button"
-            aria-label="Conversation info"
-            title="Conversation info"
             variant="ghost"
             iconOnly
             className="h-10 min-h-10 w-10 cursor-pointer p-0"
@@ -114,48 +164,63 @@ export default function ChatRoomPage({ params }: ChatPageProps) {
 
       {/* Message History Feed */}
       <section
-        aria-label={`Messages with ${chat.name}`}
+        aria-label="Messages"
         className="flex-1 overflow-y-auto bg-(--daldal-surface-soft) px-4 py-6 sm:px-8"
       >
         <div className="mx-auto flex max-w-3xl flex-col gap-5">
-          <p className="mx-auto rounded-full bg-(--daldal-surface) px-3 py-1 text-[10px] font-bold uppercase tracking-[0.18em] text-(--daldal-text-muted)">
-            Today
-          </p>
-          {chat.messages.map((message) => (
-            <article
-              key={message.id}
-              className={`flex items-end gap-2 ${
-                message.isSent ? "justify-end" : "justify-start"
-              }`}
-            >
-              {!message.isSent ? <Avatar chat={chat} small /> : null}
-              <div
-                className={`max-w-[78%] sm:max-w-[65%] ${
-                  message.isSent ? "items-end" : "items-start"
-                }`}
-              >
-                <div
-                  className={`rounded-2xl px-4 py-3 text-sm leading-6 ${
-                    message.isSent
-                      ? "rounded-br-md bg-(--daldal-primary)"
-                      : "rounded-bl-md bg-(--daldal-surface) shadow-sm"
+          {isLoading ? (
+            <p className="text-center text-xs text-(--daldal-text-muted)">
+              Loading messages...
+            </p>
+          ) : messages.length === 0 ? (
+            <p className="text-center text-xs text-(--daldal-text-muted)">
+              No messages yet. Say hello!
+            </p>
+          ) : (
+            messages.map((message) => {
+              const isSent = message.sender_id === currentUserId;
+              const formattedTime = new Date(message.created_at).toLocaleTimeString([], {
+                hour: "2-digit",
+                minute: "2-digit",
+              });
+
+              return (
+                <article
+                  key={message.id}
+                  className={`flex items-end gap-2 ${
+                    isSent ? "justify-end" : "justify-start"
                   }`}
                 >
-                  {message.text}
-                </div>
-                <div
-                  className={`mt-1 flex items-center gap-1 text-[10px] text-(--daldal-text-muted) ${
-                    message.isSent ? "justify-end" : ""
-                  }`}
-                >
-                  <time>{message.timestamp}</time>
-                  {message.isSent ? (
-                    <Check className="h-3 w-3" aria-hidden="true" />
-                  ) : null}
-                </div>
-              </div>
-            </article>
-          ))}
+                  <div
+                    className={`max-w-[78%] sm:max-w-[65%] ${
+                      isSent ? "items-end" : "items-start"
+                    }`}
+                  >
+                    <div
+                      className={`rounded-2xl px-4 py-3 text-sm leading-6 ${
+                        isSent
+                          ? "rounded-br-md bg-(--daldal-primary)"
+                          : "rounded-bl-md bg-(--daldal-surface) shadow-sm"
+                      }`}
+                    >
+                      {message.content}
+                    </div>
+                    <div
+                      className={`mt-1 flex items-center gap-1 text-[10px] text-(--daldal-text-muted) ${
+                        isSent ? "justify-end" : ""
+                      }`}
+                    >
+                      <time>{formattedTime}</time>
+                      {isSent ? (
+                        <Check className="h-3 w-3" aria-hidden="true" />
+                      ) : null}
+                    </div>
+                  </div>
+                </article>
+              );
+            })
+          )}
+          <div ref={messagesEndRef} />
         </div>
       </section>
 
@@ -167,8 +232,6 @@ export default function ChatRoomPage({ params }: ChatPageProps) {
         >
           <Button
             type="button"
-            aria-label="Attach file"
-            title="Attach file"
             variant="secondary"
             iconOnly
             className="h-11 min-h-11 w-11 shrink-0 cursor-pointer p-0"
@@ -188,8 +251,6 @@ export default function ChatRoomPage({ params }: ChatPageProps) {
           </div>
           <Button
             type="submit"
-            aria-label="Send message"
-            title="Send message"
             iconOnly
             className="h-11 min-h-11 w-11 shrink-0 cursor-pointer p-0 disabled:cursor-not-allowed"
             disabled={!draft.trim()}
