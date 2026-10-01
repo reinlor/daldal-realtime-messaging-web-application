@@ -12,22 +12,50 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { Chat } from "@/data/mockdata";
+import Image from "next/image";
+import { FormattedChat } from "@/context/SidebarContext";
 
 interface AvatarProps {
-  chat: Pick<Chat, "initials" | "avatarColor">;
+  chat?: Pick<FormattedChat, "name" | "avatarUrl"> | null;
+  name?: string;
+  avatarUrl?: string | null;
   small?: boolean;
 }
 
-export function Avatar({ chat, small = false }: AvatarProps) {
+export function Avatar({ chat, name, avatarUrl, small = false }: AvatarProps) {
+  const displayName = name || chat?.name || "User";
+  const imageSrc = avatarUrl ?? chat?.avatarUrl;
+
+  const initials = displayName
+    .trim()
+    .split(" ")
+    .map((word) => word[0])
+    .filter(Boolean)
+    .slice(0, 2)
+    .join("")
+    .toUpperCase() || "U";
+
+  const sizeClasses = small ? "h-8 w-8 text-[10px]" : "h-11 w-11 text-xs";
+
+  if (imageSrc) {
+    return (
+      <span className={`relative shrink-0 overflow-hidden rounded-full ${sizeClasses}`}>
+        <Image
+          src={imageSrc}
+          alt={displayName}
+          fill
+          className="object-cover"
+        />
+      </span>
+    );
+  }
+
   return (
     <span
-      className={`flex shrink-0 items-center justify-center rounded-full font-bold text-(--daldal-text) ${
-        chat.avatarColor
-      } ${small ? "h-8 w-8 text-[10px]" : "h-11 w-11 text-xs"}`}
+      className={`flex shrink-0 items-center justify-center rounded-full bg-(--daldal-surface-soft-2) font-bold text-(--daldal-text) ${sizeClasses}`}
       aria-hidden="true"
     >
-      {chat.initials}
+      {initials}
     </span>
   );
 }

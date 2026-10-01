@@ -77,11 +77,11 @@ export default function LoginPage() {
             {/* Authentication Form */}
             <form onSubmit={handleSubmit} className="w-full max-w-xl space-y-5">
               <Input
-                label="Username or Email"
+                label="Email"
                 id="username-or-email"
                 type="text"
                 autoComplete="username"
-                placeholder="Username or email"
+                placeholder="Email"
                 className="h-12"
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
