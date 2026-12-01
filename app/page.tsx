@@ -1,58 +1,96 @@
 import Link from "next/link";
+import Image from "next/image";
+import { ArrowRight } from "lucide-react";
+
+import Logo from "@/public/icons/Logo.svg";
+import { Badge } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/Button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Separator } from "@/components/ui/separator";
 
 const Home = () => {
-
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center bg-gray-950 p-6 text-gray-100">
-      <div className="w-full max-w-md space-y-8 rounded-2xl border border-gray-800 bg-gray-900/60 p-8 text-center shadow-xl backdrop-blur-sm">
+    <main className="relative flex min-h-dvh flex-col items-center justify-center overflow-hidden bg-background p-6 text-foreground">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top,var(--daldal-primary)_0%,transparent_48%)] opacity-35"
+      />
 
-        <div className="inline-flex items-center gap-2 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1 text-xs font-medium text-amber-400">
-          <span className="relative flex h-2 w-2">
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-400 opacity-75"></span>
-            <span className="relative inline-flex h-2 w-2 rounded-full bg-amber-500"></span>
+      <div className="relative z-10 flex w-full max-w-md flex-col items-center gap-6">
+        <div className="flex items-center gap-3">
+          <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#1f1d20] p-1.5 shadow-sm">
+            <Image
+              src={Logo}
+              alt="Daldal logo"
+              className="h-full w-full object-contain"
+              priority
+            />
           </span>
-          Active Development
+          <span className="text-xs font-black uppercase tracking-[0.22em] text-(--daldal-text-soft)">
+            Daldal
+          </span>
         </div>
 
-        <div className="space-y-2">
-          <h1 className="text-2xl font-bold tracking-tight text-white">
-            Work in Progress
-          </h1>
-          <p className="text-sm text-gray-400">
-            Most features and parts of this application are currently under active development.
-          </p>
-        </div>
+        <Card className="w-full text-center shadow-md">
+          <CardHeader className="items-center justify-items-center gap-3 text-center">
+            <Badge variant="soft" className="gap-2 px-3 py-1">
+              <span className="relative flex h-2 w-2">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-400 opacity-75" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-amber-500" />
+              </span>
+              Active Development
+            </Badge>
 
-        {/* Tech Stack Card */}
-        <div className="rounded-xl border border-gray-800/80 bg-gray-950/50 p-4 text-left">
-          <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-gray-400">
-            Tech Stack
-          </h2>
-          <div className="flex flex-wrap gap-2">
-            <span className="rounded-md border border-gray-700 bg-gray-800 px-2.5 py-1 text-xs font-medium text-gray-200">
-              Next.js
-            </span>
-            <span className="rounded-md border border-sky-500/30 bg-sky-500/10 px-2.5 py-1 text-xs font-medium text-sky-300">
-              Tailwind CSS
-            </span>
-            <span className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-300">
-              Supabase
-            </span>
-          </div>
-        </div>
+            <div className="space-y-1.5">
+              <CardTitle className="text-2xl font-black tracking-tight">
+                Work in Progress
+              </CardTitle>
+              <CardDescription>
+                Most features and parts of this application are currently under
+                active development.
+              </CardDescription>
+            </div>
+          </CardHeader>
 
-        <div>
-          <Link
-            href="/auth/login"
-            className="inline-flex w-full items-center justify-center rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-md transition-all hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 active:scale-[0.98]"
-          >
-            Test the Application
-          </Link>
-        </div>
+          <CardContent>
+            <div className="rounded-xl border border-border bg-(--daldal-surface-soft) p-4 text-left">
+              <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                Tech Stack
+              </h2>
+              <div className="flex flex-wrap gap-2">
+                <Badge variant="outline">Next.js</Badge>
+                <Badge variant="outline">Tailwind CSS</Badge>
+                <Badge variant="outline">Supabase</Badge>
+              </div>
+            </div>
+          </CardContent>
 
+          <Separator />
+
+          <CardFooter className="pt-0">
+            <Link
+              href="/auth/login"
+              className={buttonVariants({
+                variant: "primary",
+                size: "lg",
+                className: "w-full gap-2",
+              })}
+            >
+              <span>Test the Application</span>
+              <ArrowRight className="size-4" aria-hidden="true" />
+            </Link>
+          </CardFooter>
+        </Card>
       </div>
     </main>
-  )
-}
+  );
+};
 
-export default Home
+export default Home;

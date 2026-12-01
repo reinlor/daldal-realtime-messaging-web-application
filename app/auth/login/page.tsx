@@ -4,16 +4,23 @@ import Link from "next/link";
 import Image from "next/image";
 import { SubmitEvent, useState } from "react";
 import { useRouter } from "next/navigation";
+import { AlertCircle, Eye, EyeOff } from "lucide-react";
+
 import Logo from "@/public/icons/Logo.svg";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/Button";
+import { Card, CardContent, CardFooter } from "@/components/ui/card";
 import { Input } from "@/components/ui/Input";
+import { Separator } from "@/components/ui/separator";
 import { createClient } from "@/utils/supabase/client";
 
 export default function LoginPage() {
   const router = useRouter();
-  const supabase = createClient();
+  const [supabase] = useState(() => createClient());
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
 
@@ -38,11 +45,11 @@ export default function LoginPage() {
   }
 
   return (
-    <>
+    <div className="w-full max-w-xl">
       {/* Page Header */}
       <header className="mb-8">
-        <div className="mb-10 flex items-center gap-3">
-          <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-(--daldal-text) text-(--daldal-surface) shadow-sm">
+        <div className="mb-8 flex items-center gap-3">
+          <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#1f1d20] p-1.5 shadow-sm">
             <Image
               src={Logo}
               alt="Daldal logo"
@@ -55,87 +62,106 @@ export default function LoginPage() {
           </span>
         </div>
 
-        <div>
-          <span className="mb-6 inline-flex items-center rounded-full border border-(--daldal-border) bg-(--daldal-surface-soft) px-4 py-2 text-xs font-bold uppercase tracking-[0.2em] text-(--daldal-text-soft)">
-            Welcome back
-          </span>
-          <h1 className="max-w-120 text-balance text-4xl font-black leading-[1.05] tracking-[-0.045em] text-(--daldal-text) md:text-6xl">
-            Talk, laugh, Daldal.
-          </h1>
-        </div>
+        <Badge
+          variant="soft"
+          className="mb-5 px-4 py-1.5 text-xs font-bold uppercase tracking-[0.18em]"
+        >
+          Welcome back
+        </Badge>
+        <h1 className="max-w-120 text-balance text-4xl font-black leading-[1.05] tracking-[-0.045em] text-foreground md:text-5xl">
+          Talk, laugh, Daldal.
+        </h1>
 
-        <p className="mt-4 max-w-lg text-sm md:text-base leading-7 text-(--daldal-text-soft)">
+        <p className="mt-4 max-w-lg text-sm leading-7 text-(--daldal-text-soft) md:text-base">
           The personal messaging app for staying close to the people who matter
           — chat, share, and enjoy everyday daldalan.
         </p>
       </header>
 
       {/* Authentication Form */}
-      <form onSubmit={handleSubmit} className="w-full max-w-xl space-y-5">
-        <Input
-          label="Email"
-          id="username-or-email"
-          type="text"
-          autoComplete="username"
-          placeholder="Email"
-          className="h-12"
-          value={email}
-          onChange={(event) => setEmail(event.target.value)}
-          required
-        />
+      <Card className="shadow-sm">
+        <form onSubmit={handleSubmit} className="flex flex-col gap-6">
+          <CardContent className="space-y-5">
+            <Input
+              label="Email"
+              id="username-or-email"
+              type="text"
+              autoComplete="username"
+              placeholder="Email"
+              className="h-12"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              required
+            />
 
-        <Input
-          label="Password"
-          id="password"
-          type="password"
-          autoComplete="current-password"
-          placeholder="••••••••"
-          className="h-12"
-          value={password}
-          onChange={(event) => setPassword(event.target.value)}
-          required
-        />
+            <Input
+              label="Password"
+              id="password"
+              type={showPassword ? "text" : "password"}
+              autoComplete="current-password"
+              placeholder="••••••••"
+              className="h-12"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              endAdornment={
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  className="inline-flex size-8 cursor-pointer items-center justify-center rounded-lg text-muted-foreground transition hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                >
+                  {showPassword ? (
+                    <EyeOff className="size-4" aria-hidden="true" />
+                  ) : (
+                    <Eye className="size-4" aria-hidden="true" />
+                  )}
+                </button>
+              }
+              required
+            />
 
-        {error && (
-          <p
-            role="alert"
-            className="text-sm font-medium text-(--daldal-error)"
-          >
-            {error}
-          </p>
-        )}
+            {error ? (
+              <Alert variant="destructive" role="alert">
+                <AlertCircle aria-hidden="true" />
+                <AlertDescription>{error}</AlertDescription>
+              </Alert>
+            ) : null}
 
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <Link
-            href="/auth/forgotpass"
-            className="text-sm font-semibold text-(--daldal-text-soft) transition hover:text-(--daldal-text)"
-          >
-            Forgot password?
-          </Link>
-        </div>
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <Link
+                href="/auth/forgotpass"
+                className="text-sm font-semibold text-(--daldal-text-soft) transition hover:text-foreground"
+              >
+                Forgot password?
+              </Link>
+            </div>
 
-        <div className="pt-4">
-          <Button
-            className="w-full"
-            variant="primary"
-            type="submit"
-            loading={isLoading}
-          >
-            {isLoading ? "Logging in..." : "Log in"}
-          </Button>
-        </div>
+            <Button
+              className="w-full"
+              variant="primary"
+              size="lg"
+              type="submit"
+              loading={isLoading}
+            >
+              {isLoading ? "Logging in..." : "Log in"}
+            </Button>
+          </CardContent>
 
-        {/* Form / Page Footer */}
-        <footer className="pt-2 text-sm text-(--daldal-text-muted)">
-          New to Daldal?{" "}
-          <Link
-            href="/auth/signup"
-            className="font-bold text-(--daldal-text) hover:text-(--daldal-text-soft)"
-          >
-            Create an account
-          </Link>
-        </footer>
-      </form>
-    </>
+          <Separator />
+
+          <CardFooter className="text-sm text-muted-foreground">
+            <p>
+              New to Daldal?{" "}
+              <Link
+                href="/auth/signup"
+                className="font-bold text-foreground transition hover:text-(--daldal-text-soft)"
+              >
+                Create an account
+              </Link>
+            </p>
+          </CardFooter>
+        </form>
+      </Card>
+    </div>
   );
 }

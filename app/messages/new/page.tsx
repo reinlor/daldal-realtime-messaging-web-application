@@ -2,11 +2,25 @@
 
 import { SubmitEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Menu, Search, SendHorizontal } from "lucide-react";
+import {
+  AlertCircle,
+  Check,
+  Menu,
+  Search,
+  SendHorizontal,
+  UserSearch,
+  X,
+} from "lucide-react";
 
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Avatar } from "@/components/ui/Avatar";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
 import { useSidebar } from "@/context/SidebarContext";
+import { cn } from "@/lib/utils";
 import { createClient } from "@/utils/supabase/client";
 
 interface Profile {
@@ -17,7 +31,7 @@ interface Profile {
 
 export default function NewMessagePage() {
   const router = useRouter();
-  const supabase = createClient();
+  const [supabase] = useState(() => createClient());
   const { setIsSidebarOpen, refreshChats } = useSidebar();
 
   const [search, setSearch] = useState("");
@@ -27,6 +41,7 @@ export default function NewMessagePage() {
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [isSearching, setIsSearching] = useState(false);
   const [isSending, setIsSending] = useState(false);
+  const [sendError, setSendError] = useState("");
 
   // Get authenticated user ID
   useEffect(() => {
@@ -37,13 +52,14 @@ export default function NewMessagePage() {
       if (user) setCurrentUserId(user.id);
     }
     getUser();
-  }, []);
+  }, [supabase]);
 
   // Query profiles based on search input
   useEffect(() => {
     async function searchProfiles() {
       if (!search.trim() || !currentUserId) {
         setProfiles([]);
+        setIsSearching(false);
         return;
       }
 
@@ -65,7 +81,7 @@ export default function NewMessagePage() {
 
     const timer = setTimeout(searchProfiles, 300);
     return () => clearTimeout(timer);
-  }, [search, currentUserId]);
+  }, [search, currentUserId, supabase]);
 
   // Find or Create Conversation & Send Message
   const sendMessage = async (event: SubmitEvent<HTMLFormElement>) => {
@@ -73,7 +89,7 @@ export default function NewMessagePage() {
     const text = draft.trim();
     if (!selectedPerson || !text || !currentUserId || isSending) return;
 
-    setIsSending(false);
+    setSendError("");
     setIsSending(true);
 
     try {
@@ -101,7 +117,7 @@ export default function NewMessagePage() {
             .select("id")
             .in("id", sharedIds)
             .eq("is_group", false)
-            .maybeSingle(); 
+            .maybeSingle();
 
           if (existingConv) {
             targetConversationId = existingConv.id;
@@ -125,7 +141,10 @@ export default function NewMessagePage() {
           .from("conversation_members")
           .insert([
             { conversation_id: targetConversationId, user_id: currentUserId },
-            { conversation_id: targetConversationId, user_id: selectedPerson.id },
+            {
+              conversation_id: targetConversationId,
+              user_id: selectedPerson.id,
+            },
           ]);
 
         if (memberErr) throw memberErr;
@@ -146,81 +165,127 @@ export default function NewMessagePage() {
     } catch (err: unknown) {
       const error = err as Error;
       console.error("Failed to send message:", error.message);
+      setSendError(
+        error?.message || "Failed to send your message. Please try again.",
+      );
       setIsSending(false);
     }
   };
 
   return (
-    <section className="flex h-full min-w-0 flex-1 flex-col">
-      <header className="flex h-19 shrink-0 items-center gap-3 border-b border-(--daldal-border) px-4 sm:px-8">
+    <section className="flex h-full min-w-0 flex-1 flex-col bg-background">
+      <header className="flex h-19 shrink-0 items-center gap-3 border-b border-border px-4 sm:px-8">
         <Button
           type="button"
           aria-label="Open chats menu"
           onClick={() => setIsSidebarOpen(true)}
           variant="secondary"
+          size="icon"
           iconOnly
-          className="h-10 min-h-10 w-10 cursor-pointer p-0 lg:hidden"
+          className="lg:hidden"
           leftIcon={<Menu className="h-5 w-5" />}
         >
           <span className="sr-only">Open chats menu</span>
         </Button>
-        <h2 className="text-lg font-bold">New message</h2>
+        <div>
+          <h2 className="text-lg font-bold tracking-tight">New message</h2>
+          <p className="text-xs text-muted-foreground">
+            Choose a person and start a conversation
+          </p>
+        </div>
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col">
-        <section className="mx-auto flex w-full max-w-3xl min-h-0 flex-1 flex-col px-4 py-5 sm:px-8">
-          <div className="flex items-start gap-3 border-b border-(--daldal-border) pb-4">
-            <span className="pt-3 text-sm font-semibold text-(--daldal-text-muted)">
+        <section className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col px-4 py-5 sm:px-8">
+          <div className="flex items-start gap-3 border-b border-border pb-4">
+            <span className="pt-2.5 text-sm font-semibold text-muted-foreground">
               To:
             </span>
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
               {selectedPerson ? (
-                <span className="inline-flex max-w-full items-center gap-2 rounded-full bg-(--daldal-surface-soft-2) py-1 pl-2 pr-3 text-sm font-medium">
-                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-(--daldal-primary) text-xs font-bold">
-                    {selectedPerson.display_name.charAt(0).toUpperCase()}
-                  </span>
+                <Badge
+                  variant="secondary"
+                  className="max-w-full gap-2 border border-border py-1 pr-2 pl-1.5 text-sm font-medium"
+                >
+                  <Avatar
+                    name={selectedPerson.display_name}
+                    avatarUrl={selectedPerson.avatar_url}
+                    small
+                    className="h-6 w-6"
+                  />
                   <span className="max-w-40 truncate">
                     {selectedPerson.display_name}
                   </span>
-                </span>
+                  <button
+                    type="button"
+                    aria-label="Clear selected recipient"
+                    onClick={() => setSelectedPerson(null)}
+                    className="inline-flex size-5 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition hover:bg-background hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                  >
+                    <X className="size-3" aria-hidden="true" />
+                  </button>
+                </Badge>
               ) : null}
-              <div className="relative min-w-44 flex-1">
-                <Search
-                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-(--daldal-text-muted)"
-                  aria-hidden="true"
-                />
+
+              <div className="min-w-44 flex-1">
                 <Input
                   id="recipient-search"
                   aria-label="Search people"
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}
                   placeholder="Search people by display name..."
-                  className="h-11 cursor-text rounded-xl pl-10 pr-3"
+                  startIcon={<Search />}
+                  endAdornment={
+                    search ? (
+                      <button
+                        type="button"
+                        aria-label="Clear people search"
+                        onClick={() => setSearch("")}
+                        className="inline-flex size-6 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                      >
+                        <X className="size-3.5" aria-hidden="true" />
+                      </button>
+                    ) : null
+                  }
+                  className="cursor-text rounded-xl"
                 />
               </div>
             </div>
           </div>
 
           <div className="flex items-center justify-between py-4">
-            <h3 className="text-sm font-bold">People</h3>
+            <h3 className="text-sm font-bold tracking-tight">People</h3>
             {selectedPerson ? (
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="sm"
                 onClick={() => setSelectedPerson(null)}
-                className="cursor-pointer text-xs font-semibold text-(--daldal-text-muted) hover:text-(--daldal-text)"
+                className="h-auto px-2 py-1 text-xs"
               >
                 Change recipient
-              </button>
+              </Button>
             ) : null}
           </div>
 
           <div className="min-h-0 flex-1 overflow-y-auto">
             {isSearching ? (
-              <p className="px-3 py-8 text-center text-sm text-(--daldal-text-muted)">
-                Searching...
-              </p>
+              <div className="space-y-2">
+                <p className="px-2 pb-1 text-xs text-muted-foreground">
+                  Searching...
+                </p>
+                {Array.from({ length: 3 }).map((_, index) => (
+                  <div
+                    key={index}
+                    className="flex items-center gap-3 rounded-xl px-3 py-3"
+                  >
+                    <Skeleton className="h-10 w-10 shrink-0 rounded-full" />
+                    <Skeleton className="h-4 w-36" />
+                  </div>
+                ))}
+              </div>
             ) : profiles.length > 0 ? (
-              <ul className="flex flex-col">
+              <ul className="flex flex-col gap-1">
                 {profiles.map((person) => {
                   const isSelected = selectedPerson?.id === person.id;
 
@@ -230,26 +295,33 @@ export default function NewMessagePage() {
                         type="button"
                         aria-pressed={isSelected}
                         onClick={() => setSelectedPerson(person)}
-                        className={`flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-3 text-left transition ${isSelected
-                            ? "bg-(--daldal-surface-soft-2)"
-                            : "hover:bg-(--daldal-surface-soft)"
-                          }`}
+                        className={cn(
+                          "flex w-full cursor-pointer items-center gap-3 rounded-xl border px-3 py-3 text-left transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+                          isSelected
+                            ? "border-border bg-accent shadow-2xs"
+                            : "border-transparent hover:bg-(--daldal-surface-soft)",
+                        )}
                       >
-                        <span className="flex h-10 w-10 items-center justify-center rounded-full bg-(--daldal-surface-soft-2) text-sm font-bold">
-                          {person.display_name.charAt(0).toUpperCase()}
-                        </span>
+                        <Avatar
+                          name={person.display_name}
+                          avatarUrl={person.avatar_url}
+                        />
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate text-sm font-semibold">
+                          <span className="block truncate text-sm font-semibold text-foreground">
                             {person.display_name}
                           </span>
                         </span>
                         <span
-                          className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${isSelected
-                              ? "border-(--daldal-primary-active) bg-(--daldal-primary-active) text-(--daldal-text)"
-                              : "border-(--daldal-border-strong)"
-                            }`}
+                          className={cn(
+                            "flex h-5 w-5 shrink-0 items-center justify-center rounded-full border transition-colors",
+                            isSelected
+                              ? "border-primary bg-primary text-primary-foreground"
+                              : "border-(--daldal-border-strong)",
+                          )}
                         >
-                          {isSelected ? <Check className="h-3 w-3" /> : null}
+                          {isSelected ? (
+                            <Check className="h-3 w-3" aria-hidden="true" />
+                          ) : null}
                         </span>
                       </button>
                     </li>
@@ -257,50 +329,73 @@ export default function NewMessagePage() {
                 })}
               </ul>
             ) : (
-              <p className="px-3 py-8 text-center text-sm text-(--daldal-text-muted)">
-                {search.trim()
-                  ? `No people found for "${search}".`
-                  : "Type a username above to find people."}
-              </p>
+              <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-(--daldal-surface-soft) px-4 py-10 text-center">
+                <span className="mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-muted text-muted-foreground">
+                  <UserSearch className="h-5 w-5" aria-hidden="true" />
+                </span>
+                <p className="text-sm text-muted-foreground">
+                  {search.trim()
+                    ? `No people found for "${search}".`
+                    : "Type a username above to find people."}
+                </p>
+              </div>
             )}
           </div>
         </section>
 
-        <footer className="border-t border-(--daldal-border) bg-(--daldal-surface) px-4 py-4 sm:px-8">
-          <form
-            onSubmit={sendMessage}
-            className="mx-auto flex w-full max-w-3xl items-end gap-3"
-          >
-            <label className="sr-only" htmlFor="new-message-draft">
-              Write a message
-            </label>
-            <textarea
-              id="new-message-draft"
-              rows={2}
-              value={draft}
-              onChange={(event) => setDraft(event.target.value)}
-              disabled={!selectedPerson || isSending}
-              placeholder={
-                selectedPerson
-                  ? `Message ${selectedPerson.display_name}...`
-                  : "Select a person to write a message"
-              }
-              className="min-h-11 min-w-0 flex-1 resize-y rounded-xl border border-(--daldal-border) bg-(--daldal-input-bg) px-4 py-3 text-sm text-(--daldal-text) outline-none transition placeholder:text-(--daldal-text-muted) focus:border-(--daldal-primary-active) focus:ring-4 focus:ring-(--daldal-primary) disabled:cursor-not-allowed disabled:opacity-60"
-            />
-            <Button
-              type="submit"
-              aria-label="Send message"
-              title="Send message"
-              iconOnly
-              disabled={!selectedPerson || !draft.trim() || isSending}
-              className="h-11 min-h-11 w-11 shrink-0 cursor-pointer p-0"
-              leftIcon={<SendHorizontal className="h-5 w-5" />}
+        <footer className="border-t border-border bg-background px-4 py-4 sm:px-8">
+          <div className="mx-auto w-full max-w-3xl space-y-3">
+            {sendError ? (
+              <Alert variant="destructive" role="alert">
+                <AlertCircle aria-hidden="true" />
+                <AlertDescription>{sendError}</AlertDescription>
+              </Alert>
+            ) : null}
+
+            <form
+              onSubmit={sendMessage}
+              className="flex w-full items-end gap-3"
             >
-              <span className="sr-only">
-                {isSending ? "Sending..." : "Send message"}
-              </span>
-            </Button>
-          </form>
+              <label className="sr-only" htmlFor="new-message-draft">
+                Write a message
+              </label>
+              <Textarea
+                id="new-message-draft"
+                rows={2}
+                value={draft}
+                onChange={(event) => setDraft(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && !event.shiftKey) {
+                    event.preventDefault();
+                    if (selectedPerson && draft.trim() && !isSending) {
+                      event.currentTarget.form?.requestSubmit();
+                    }
+                  }
+                }}
+                disabled={!selectedPerson || isSending}
+                placeholder={
+                  selectedPerson
+                    ? `Message ${selectedPerson.display_name}...`
+                    : "Select a person to write a message"
+                }
+                className="min-h-11 flex-1 resize-y"
+              />
+              <Button
+                type="submit"
+                aria-label="Send message"
+                title="Send message"
+                size="icon-lg"
+                iconOnly
+                loading={isSending}
+                disabled={!selectedPerson || !draft.trim() || isSending}
+                leftIcon={<SendHorizontal className="h-5 w-5" />}
+              >
+                <span className="sr-only">
+                  {isSending ? "Sending..." : "Send message"}
+                </span>
+              </Button>
+            </form>
+          </div>
         </footer>
       </div>
     </section>

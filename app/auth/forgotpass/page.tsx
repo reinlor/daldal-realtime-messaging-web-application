@@ -1,29 +1,43 @@
 import Link from "next/link";
 import Image from "next/image";
 import { ArrowLeft } from "lucide-react";
+
 import Logo from "@/public/icons/Logo.svg";
-import { Button } from "@/components/ui/Button";
+import { Badge } from "@/components/ui/badge";
+import { Button, buttonVariants } from "@/components/ui/Button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { Input } from "@/components/ui/Input";
+import { Separator } from "@/components/ui/separator";
 
 export default function ForgotPasswordPage() {
   return (
-    <div className="w-full max-w-xl rounded-4xl border border-(--daldal-border) bg-(--daldal-surface) p-8 shadow-sm sm:p-10">
-      {/* Card Header Section */}
-      <header className="mb-8">
+    <Card className="w-full max-w-xl rounded-3xl p-2 shadow-sm sm:p-4">
+      <CardHeader className="gap-4">
         <nav
-          className="mb-7 flex items-center justify-between"
+          className="mb-2 flex items-center justify-between gap-4"
           aria-label="Page navigation"
         >
           <Link
             href="/auth/login"
             aria-label="Back to login"
-            className="inline-flex items-center gap-1 md:gap-2 rounded-full border border-(--daldal-border) bg-(--daldal-surface-soft) px-4 py-2 text-xs md:text-sm font-semibold text-(--daldal-text-soft) transition hover:bg-(--daldal-surface-soft-2) hover:text-(--daldal-text) focus:outline-none focus-visible:ring-4 focus-visible:ring-(--daldal-primary)"
+            className={buttonVariants({
+              variant: "outline",
+              size: "sm",
+              className: "gap-2 rounded-full",
+            })}
           >
             <ArrowLeft className="h-4 w-4" aria-hidden="true" />
             <span>Back to Login</span>
           </Link>
 
-          <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-(--daldal-text) text-(--daldal-surface)">
+          <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#1f1d20] p-1.5 shadow-sm">
             <Image
               src={Logo}
               alt="Daldal logo"
@@ -34,47 +48,53 @@ export default function ForgotPasswordPage() {
         </nav>
 
         <div>
-          <span className="mb-6 inline-flex items-center rounded-full border border-(--daldal-border) bg-(--daldal-surface-soft) px-4 py-2 text-xs font-bold uppercase tracking-[0.2em] text-(--daldal-text-soft)">
+          <Badge
+            variant="soft"
+            className="mb-4 px-4 py-1.5 text-xs font-bold uppercase tracking-[0.18em]"
+          >
             Reset access
-          </span>
-          <h1 className="text-balance text-2xl md:text-4xl font-black leading-tight tracking-[-0.035em] text-(--daldal-text)">
+          </Badge>
+          <CardTitle className="text-balance text-2xl font-black leading-tight tracking-[-0.035em] md:text-4xl">
             Reset your password
-          </h1>
+          </CardTitle>
+          <CardDescription className="mt-3 text-sm leading-6 text-(--daldal-text-soft)">
+            Enter the email address connected to your Daldal account and we’ll
+            help you get back in.
+          </CardDescription>
         </div>
+      </CardHeader>
 
-        <p className="mt-4 text-[14px] md:text-sm leading-6 text-(--daldal-text-soft)">
-          Enter the email address connected to your Daldal account and we’ll
-          help you get back in.
+      <CardContent>
+        <form className="space-y-5">
+          <Input
+            label="Email Address"
+            id="email-address"
+            type="email"
+            autoComplete="email"
+            placeholder="name@example.com"
+            className="h-12"
+            required
+          />
+
+          <Button className="w-full" variant="primary" size="lg" type="submit">
+            Send reset link
+          </Button>
+        </form>
+      </CardContent>
+
+      <Separator />
+
+      <CardFooter className="text-sm text-muted-foreground">
+        <p>
+          Remember your password?{" "}
+          <Link
+            href="/auth/login"
+            className="font-bold text-foreground transition hover:text-(--daldal-text-soft)"
+          >
+            Log in
+          </Link>
         </p>
-      </header>
-
-      {/* Reset Request Form */}
-      <form className="space-y-5">
-        <Input
-          label="Email Address"
-          id="email-address"
-          type="email"
-          autoComplete="email"
-          placeholder="name@example.com"
-          className="h-12"
-          required
-        />
-
-        <Button className="w-full" variant="primary" type="submit">
-          Send reset link
-        </Button>
-      </form>
-
-      {/* Card Footer */}
-      <footer className="pt-6 text-sm text-(--daldal-text-muted)">
-        Remember your password?{" "}
-        <Link
-          href="/auth/login"
-          className="font-bold text-(--daldal-text) hover:text-(--daldal-text-soft)"
-        >
-          Log in
-        </Link>
-      </footer>
-    </div>
+      </CardFooter>
+    </Card>
   );
 }
