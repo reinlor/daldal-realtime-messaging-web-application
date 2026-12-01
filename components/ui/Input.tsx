@@ -1,12 +1,15 @@
 import * as React from "react";
 
-export interface InputProps extends Omit<
-  React.InputHTMLAttributes<HTMLInputElement>,
-  "size"
-> {
+import { Label } from "@/components/ui/label";
+import { cn } from "@/lib/utils";
+
+export interface InputProps
+  extends Omit<React.InputHTMLAttributes<HTMLInputElement>, "size"> {
   label?: string;
   error?: string;
   helperText?: string;
+  startIcon?: React.ReactNode;
+  endAdornment?: React.ReactNode;
 }
 
 export const Input = React.forwardRef<HTMLInputElement, InputProps>(
@@ -15,59 +18,96 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
       label,
       error,
       helperText,
+      startIcon,
+      endAdornment,
       id,
       type = "text",
-      className = "",
+      className,
       placeholder,
       required,
       ...props
     },
     ref,
   ) => {
-    const inputId = id ?? label?.toLowerCase().replace(/\s+/g, "-");
+    const generatedId = React.useId();
+    const inputId =
+      id ?? (label ? label.toLowerCase().replace(/\s+/g, "-") : generatedId);
     const hasError = Boolean(error);
 
+    const inputElement = (
+      <input
+        ref={ref}
+        data-slot="input"
+        id={inputId}
+        type={type}
+        placeholder={placeholder}
+        required={required}
+        aria-invalid={hasError || undefined}
+        aria-describedby={
+          error
+            ? `${inputId}-error`
+            : helperText
+              ? `${inputId}-helper`
+              : undefined
+        }
+        className={cn(
+          "flex h-11 w-full min-w-0 rounded-xl border bg-(--daldal-input-bg) px-3.5 py-2 text-sm text-foreground shadow-xs transition-[color,box-shadow,border-color] outline-none file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground focus-visible:ring-3 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50",
+          hasError
+            ? "border-destructive focus-visible:border-destructive focus-visible:ring-destructive/25"
+            : "border-input focus-visible:border-ring focus-visible:ring-ring/35",
+          startIcon ? "pl-10" : null,
+          endAdornment ? "pr-10" : null,
+          className,
+        )}
+        {...props}
+      />
+    );
+
+    const control =
+      startIcon || endAdornment ? (
+        <div className="relative flex items-center">
+          {startIcon ? (
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute left-3.5 inline-flex items-center text-muted-foreground [&>svg]:size-4"
+            >
+              {startIcon}
+            </span>
+          ) : null}
+          {inputElement}
+          {endAdornment ? (
+            <div className="absolute right-2.5 flex items-center">
+              {endAdornment}
+            </div>
+          ) : null}
+        </div>
+      ) : (
+        inputElement
+      );
+
+    if (!label && !error && !helperText) {
+      return control;
+    }
+
     return (
-      <div className="w-full">
+      <div className="grid w-full gap-1.5">
         {label ? (
-          <label
-            htmlFor={inputId}
-            className="mb-2 block text-sm font-semibold text-(--daldal-text-soft)"
-          >
-            {label}
+          <Label htmlFor={inputId} className="text-(--daldal-text-soft)">
+            <span>{label}</span>
             {required ? (
-              <span className="ml-1 text-(--daldal-error)">*</span>
+              <span className="text-destructive" aria-hidden="true">
+                *
+              </span>
             ) : null}
-          </label>
+          </Label>
         ) : null}
 
-        <div className="relative">
-          <input
-            ref={ref}
-            id={inputId}
-            type={type}
-            placeholder={placeholder}
-            aria-invalid={hasError}
-            aria-describedby={
-              error
-                ? `${inputId}-error`
-                : helperText
-                  ? `${inputId}-helper`
-                  : undefined
-            }
-            className={`w-full rounded-2xl border bg-(--daldal-input-bg) px-4 py-3 text-sm text-(--daldal-text) shadow-sm outline-none transition duration-200 placeholder:text-(--daldal-text-muted) focus:ring-4 ${
-              hasError
-                ? "border-(--daldal-error) focus:border-(--daldal-error) focus:ring-(--daldal-error-soft)"
-                : "border-(--daldal-border) focus:border-(--daldal-primary-active) focus:ring-(--daldal-primary)"
-            } ${className}`}
-            {...props}
-          />
-        </div>
+        {control}
 
         {error ? (
           <p
             id={`${inputId}-error`}
-            className="mt-2 text-sm font-medium text-(--daldal-error)"
+            className="text-xs font-medium text-destructive"
           >
             {error}
           </p>
@@ -76,7 +116,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
         {!error && helperText ? (
           <p
             id={`${inputId}-helper`}
-            className="mt-2 text-xs text-(--daldal-text-muted)"
+            className="text-xs text-muted-foreground"
           >
             {helperText}
           </p>
