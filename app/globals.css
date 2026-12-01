@@ -1,8 +1,9 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:is(.dark *));
+
 :root {
-  --background: #fffdfb;
-  --foreground: #1f1d20;
+  --radius: 0.75rem;
 
   /* Daldal brand color system */
   --daldal-primary: #fcd8e3;
@@ -20,24 +21,119 @@
   --daldal-success: #357a60;
   --daldal-error: #b84d66;
   --daldal-error-soft: #fbecef;
+
+  /* shadcn/ui semantic design tokens mapped to Daldal palette */
+  --background: var(--daldal-surface);
+  --foreground: var(--daldal-text);
+  --card: var(--daldal-surface);
+  --card-foreground: var(--daldal-text);
+  --popover: var(--daldal-surface);
+  --popover-foreground: var(--daldal-text);
+  --primary: var(--daldal-primary);
+  --primary-foreground: var(--daldal-text);
+  --secondary: var(--daldal-surface-soft);
+  --secondary-foreground: var(--daldal-text);
+  --muted: var(--daldal-surface-soft-2);
+  --muted-foreground: var(--daldal-text-muted);
+  --accent: var(--daldal-surface-soft-2);
+  --accent-foreground: var(--daldal-text);
+  --destructive: var(--daldal-error);
+  --destructive-foreground: #fffdfb;
+  --border: var(--daldal-border);
+  --input: var(--daldal-border);
+  --ring: var(--daldal-primary-active);
+  --sidebar: var(--daldal-surface);
+  --sidebar-foreground: var(--daldal-text);
+  --sidebar-accent: var(--daldal-surface-soft-2);
+  --sidebar-accent-foreground: var(--daldal-text);
+  --sidebar-border: var(--daldal-border);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --daldal-primary: #e893b9;
+    --daldal-primary-hover: #f1a7c8;
+    --daldal-primary-active: #d977a4;
+    --daldal-surface: #151417;
+    --daldal-surface-soft: #1c1a1f;
+    --daldal-surface-soft-2: #26222a;
+    --daldal-text: #f5f2f4;
+    --daldal-text-soft: #c4bec6;
+    --daldal-text-muted: #98929d;
+    --daldal-border: #2e2932;
+    --daldal-border-strong: #4a3a47;
+    --daldal-input-bg: #1b191e;
+    --daldal-success: #52b788;
+    --daldal-error: #e07a92;
+    --daldal-error-soft: #311b22;
+
+    --primary-foreground: #191519;
+    --destructive-foreground: #fffdfb;
+  }
+}
+
+.dark {
+  --daldal-primary: #e893b9;
+  --daldal-primary-hover: #f1a7c8;
+  --daldal-primary-active: #d977a4;
+  --daldal-surface: #151417;
+  --daldal-surface-soft: #1c1a1f;
+  --daldal-surface-soft-2: #26222a;
+  --daldal-text: #f5f2f4;
+  --daldal-text-soft: #c4bec6;
+  --daldal-text-muted: #98929d;
+  --daldal-border: #2e2932;
+  --daldal-border-strong: #4a3a47;
+  --daldal-input-bg: #1b191e;
+  --daldal-success: #52b788;
+  --daldal-error: #e07a92;
+  --daldal-error-soft: #311b22;
+
+  --primary-foreground: #191519;
+  --destructive-foreground: #fffdfb;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #151417;
-    --foreground: #ededed;
+@layer base {
+  * {
+    border-color: var(--border);
   }
-}
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  body {
+    background-color: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans), Arial, Helvetica, sans-serif;
+  }
 }
