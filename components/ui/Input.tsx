@@ -33,6 +33,10 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
     const inputId =
       id ?? (label ? label.toLowerCase().replace(/\s+/g, "-") : generatedId);
     const hasError = Boolean(error);
+    const customClass = className ?? "";
+    const hasHeightOverride = /(?:^|\s)h-\S+/.test(customClass);
+    const hasPaddingXOverride = /(?:^|\s)p[x]?-\S+/.test(customClass);
+    const hasRadiusOverride = /(?:^|\s)rounded(?:-\S+)?(?:\s|$)/.test(customClass);
 
     const inputElement = (
       <input
@@ -51,7 +55,10 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
               : undefined
         }
         className={cn(
-          "flex h-11 w-full min-w-0 rounded-xl border bg-(--daldal-input-bg) px-3.5 py-2 text-sm text-foreground shadow-xs transition-[color,box-shadow,border-color] outline-none file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground focus-visible:ring-3 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50",
+          "flex w-full min-w-0 border bg-(--daldal-input-bg) py-2 text-sm text-foreground shadow-xs transition-[color,box-shadow,border-color] outline-none file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground focus-visible:ring-3 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50",
+          !hasHeightOverride && "h-11",
+          !hasPaddingXOverride && "px-3.5",
+          !hasRadiusOverride && "rounded-xl",
           hasError
             ? "border-destructive focus-visible:border-destructive focus-visible:ring-destructive/25"
             : "border-input focus-visible:border-ring focus-visible:ring-ring/35",
