@@ -14,7 +14,7 @@
 
 "use client";
 
-import { SubmitEvent, use, useEffect, useRef, useState } from "react";
+import { SubmitEvent, use, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   Check,
@@ -23,6 +23,7 @@ import {
   MessageSquareHeart,
   Paperclip,
   SendHorizontal,
+  SmilePlus,
   Users,
 } from "lucide-react";
 
@@ -53,6 +54,24 @@ interface DBMessage {
   content: string;
   created_at: string;
   read_at: string | null;
+}
+
+interface DBReaction {
+  id: string;
+  conversation_id: string;
+  message_id: string;
+  user_id: string;
+  emoji: string;
+  created_at: string;
+}
+
+const QUICK_REACTIONS = ["❤️", "😂", "👍", "😮", "😢", "🎉"] as const;
+type QuickReaction = (typeof QUICK_REACTIONS)[number];
+
+interface ReactionGroup {
+  emoji: string;
+  count: number;
+  reactedByMe: boolean;
 }
 
 interface ChatPageProps {
@@ -90,10 +109,18 @@ export default function ChatRoomPage({ params }: ChatPageProps) {
   const { setIsSidebarOpen, chats } = useSidebar();
 
   const [messages, setMessages] = useState<DBMessage[]>([]);
+  const [reactions, setReactions] = useState<DBReaction[]>([]);
   const [draft, setDraft] = useState("");
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [sendError, setSendError] = useState("");
+  const [reactionError, setReactionError] = useState("");
+  const [pendingReactions, setPendingReactions] = useState<Set<string>>(
+    () => new Set(),
+  );
+  const [activeReactionPicker, setActiveReactionPicker] = useState<string | null>(
+    null,
+  );
   const [isInfoOpen, setIsInfoOpen] = useState(false);
   const [attachNotice, setAttachNotice] = useState(false);
   const [isOtherTyping, setIsOtherTyping] = useState(false);
@@ -101,6 +128,37 @@ export default function ChatRoomPage({ params }: ChatPageProps) {
   const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const typingStopRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const typingChannelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
+  const pendingReactionKeysRef = useRef(new Set<string>());
+
+  const reactionGroupsByMessage = useMemo(() => {
+    const groupsByMessage = new Map<string, Map<string, ReactionGroup>>();
+
+    for (const reaction of reactions) {
+      let groups = groupsByMessage.get(reaction.message_id);
+      if (!groups) {
+        groups = new Map();
+        groupsByMessage.set(reaction.message_id, groups);
+      }
+
+      const group = groups.get(reaction.emoji);
+      if (group) {
+        group.count += 1;
+        group.reactedByMe ||= reaction.user_id === currentUserId;
+      } else {
+        groups.set(reaction.emoji, {
+          emoji: reaction.emoji,
+          count: 1,
+          reactedByMe: reaction.user_id === currentUserId,
+        });
+      }
+    }
+
+    const result = new Map<string, ReactionGroup[]>();
+    for (const [messageId, groups] of groupsByMessage) {
+      result.set(messageId, [...groups.values()]);
+    }
+    return result;
+  }, [currentUserId, reactions]);
 
   const activeChat = chats.find((chat) => chat.id === chatId) ?? null;
   const chatTitle = activeChat?.name ?? "Chat Room";
@@ -126,6 +184,9 @@ export default function ChatRoomPage({ params }: ChatPageProps) {
     async function initChat() {
       setIsLoading(true);
       setSendError("");
+      setReactionError("");
+      setReactions([]);
+      setActiveReactionPicker(null);
 
       // Get authenticated user
       const {
@@ -134,14 +195,21 @@ export default function ChatRoomPage({ params }: ChatPageProps) {
       if (isMounted && user) setCurrentUserId(user.id);
 
       // Fetch message history for this conversation
-      const { data, error } = await supabase
-        .from("messages")
-        .select("*")
-        .eq("conversation_id", chatId)
-        .order("created_at", { ascending: true });
+      const [messageResult, reactionResult] = await Promise.all([
+        supabase
+          .from("messages")
+          .select("*")
+          .eq("conversation_id", chatId)
+          .order("created_at", { ascending: true }),
+        supabase
+          .from("message_reactions")
+          .select("id, conversation_id, message_id, user_id, emoji, created_at")
+          .eq("conversation_id", chatId),
+      ]);
 
       if (!isMounted) return;
 
+      const { data, error } = messageResult;
       if (error) {
         console.error("Failed to fetch messages:", error.message);
       } else {
@@ -159,6 +227,15 @@ export default function ChatRoomPage({ params }: ChatPageProps) {
             ));
           }
         }
+      }
+
+      if (reactionResult.error) {
+        console.error(
+          "Failed to fetch message reactions:",
+          reactionResult.error.message,
+        );
+      } else {
+        setReactions((reactionResult.data || []) as DBReaction[]);
       }
       setIsLoading(false);
     }
@@ -217,6 +294,44 @@ export default function ChatRoomPage({ params }: ChatPageProps) {
           setMessages((prev) => prev.map((item) => item.id === message.id ? { ...item, read_at: message.read_at } : item));
         },
       )
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "message_reactions",
+          filter: `conversation_id=eq.${chatId}`,
+        },
+        ({ new: inserted }) => {
+          const reaction = inserted as DBReaction;
+          setReactions((current) =>
+            current.some((item) => item.id === reaction.id)
+              ? current
+              : [...current, reaction],
+          );
+        },
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "DELETE",
+          schema: "public",
+          table: "message_reactions",
+          filter: `conversation_id=eq.${chatId}`,
+        },
+        ({ old: deleted }) => {
+          const reaction = deleted as Partial<DBReaction>;
+          setReactions((current) =>
+            current.filter((item) =>
+              reaction.id
+                ? item.id !== reaction.id
+                : item.message_id !== reaction.message_id ||
+                  item.user_id !== reaction.user_id ||
+                  item.emoji !== reaction.emoji,
+            ),
+          );
+        },
+      )
       .subscribe();
     typingChannelRef.current = typingChannel;
 
@@ -262,6 +377,80 @@ export default function ChatRoomPage({ params }: ChatPageProps) {
           payload: { userId: currentUserId },
         });
       }
+    }
+  };
+
+  const toggleReaction = async (messageId: string, emoji: QuickReaction) => {
+    if (!currentUserId) return;
+
+    const pendingKey = `${messageId}:${emoji}`;
+    if (pendingReactionKeysRef.current.has(pendingKey)) return;
+    pendingReactionKeysRef.current.add(pendingKey);
+    setPendingReactions((current) => new Set(current).add(pendingKey));
+    setReactionError("");
+
+    const alreadyReacted = reactions.some(
+      (reaction) =>
+        reaction.message_id === messageId &&
+        reaction.user_id === currentUserId &&
+        reaction.emoji === emoji,
+    );
+
+    try {
+      if (alreadyReacted) {
+        const { error } = await supabase
+          .from("message_reactions")
+          .delete()
+          .eq("conversation_id", chatId)
+          .eq("message_id", messageId)
+          .eq("user_id", currentUserId)
+          .eq("emoji", emoji);
+
+        if (error) throw error;
+
+        setReactions((current) =>
+          current.filter(
+            (reaction) =>
+              !(
+                reaction.message_id === messageId &&
+                reaction.user_id === currentUserId &&
+                reaction.emoji === emoji
+              ),
+          ),
+        );
+      } else {
+        const { data, error } = await supabase
+          .from("message_reactions")
+          .insert({
+            conversation_id: chatId,
+            message_id: messageId,
+            user_id: currentUserId,
+            emoji,
+          })
+          .select("id, conversation_id, message_id, user_id, emoji, created_at")
+          .single();
+
+        if (error) throw error;
+
+        if (data) {
+          const reaction = data as DBReaction;
+          setReactions((current) =>
+            current.some((item) => item.id === reaction.id)
+              ? current
+              : [...current, reaction],
+          );
+        }
+      }
+    } catch (error) {
+      console.error("Failed to update message reaction:", error);
+      setReactionError("Could not save your reaction. Please try again.");
+    } finally {
+      pendingReactionKeysRef.current.delete(pendingKey);
+      setPendingReactions((current) => {
+        const next = new Set(current);
+        next.delete(pendingKey);
+        return next;
+      });
     }
   };
 
@@ -343,6 +532,12 @@ export default function ChatRoomPage({ params }: ChatPageProps) {
         className="flex-1 overflow-y-auto bg-(--daldal-surface-soft) px-4 py-6 sm:px-8"
       >
         <div className="mx-auto flex max-w-3xl flex-col gap-2">
+          {reactionError ? (
+            <Alert variant="destructive" role="alert">
+              <AlertCircle aria-hidden="true" />
+              <AlertDescription>{reactionError}</AlertDescription>
+            </Alert>
+          ) : null}
           {isLoading ? (
             <div className="space-y-4">
               <p className="text-center text-xs text-muted-foreground">
@@ -376,6 +571,43 @@ export default function ChatRoomPage({ params }: ChatPageProps) {
                 !prevMessage || prevMessage.sender_id !== message.sender_id;
               const isEndOfGroup =
                 !nextMessage || nextMessage.sender_id !== message.sender_id;
+              const reactionGroups =
+                reactionGroupsByMessage.get(message.id) ?? [];
+              const pickerIsOpen = activeReactionPicker === message.id;
+
+              const quickReactionButtons = (
+                <>
+                  {QUICK_REACTIONS.map((emoji) => {
+                    const selected = reactionGroups.some(
+                      (group) => group.emoji === emoji && group.reactedByMe,
+                    );
+                    const isPending = pendingReactions.has(
+                      `${message.id}:${emoji}`,
+                    );
+
+                    return (
+                      <button
+                        key={emoji}
+                        type="button"
+                        aria-label={`React with ${emoji}`}
+                        aria-pressed={selected}
+                        title={`React with ${emoji}`}
+                        disabled={!currentUserId || isPending}
+                        onClick={() => {
+                          void toggleReaction(message.id, emoji);
+                          setActiveReactionPicker(null);
+                        }}
+                        className={cn(
+                          "flex size-8 cursor-pointer items-center justify-center rounded-lg text-base transition hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:cursor-wait disabled:opacity-50",
+                          selected ? "bg-accent" : null,
+                        )}
+                      >
+                        {emoji}
+                      </button>
+                    );
+                  })}
+                </>
+              );
 
               const formattedTime = new Date(
                 message.created_at,
@@ -395,20 +627,105 @@ export default function ChatRoomPage({ params }: ChatPageProps) {
                 >
                   <div
                     className={cn(
-                      "flex max-w-[78%] flex-col sm:max-w-[65%]",
+                      "group/message relative flex max-w-[78%] flex-col sm:max-w-[65%]",
                       isSent ? "items-end" : "items-start",
                     )}
                   >
-                    <div
-                      className={cn(
-                        "rounded-2xl px-4 py-2.5 text-sm leading-6 break-words whitespace-pre-wrap",
-                        isSent
-                          ? "rounded-br-md bg-primary text-primary-foreground shadow-2xs"
-                          : "rounded-bl-md border border-border bg-card text-card-foreground shadow-2xs",
-                      )}
-                    >
-                      {message.content}
+                    <div className="relative">
+                      <div
+                        className={cn(
+                          "rounded-2xl px-4 py-2.5 text-sm leading-6 break-words whitespace-pre-wrap",
+                          isSent
+                            ? "rounded-br-md bg-primary text-primary-foreground shadow-2xs"
+                            : "rounded-bl-md border border-border bg-card text-card-foreground shadow-2xs",
+                        )}
+                      >
+                        {message.content}
+                      </div>
+                      {currentUserId ? (
+                        <div
+                          aria-label="Quick reactions"
+                          className={cn(
+                            "pointer-events-none absolute -top-11 z-10 hidden items-center gap-0.5 rounded-xl border border-border bg-card p-1 shadow-md opacity-0 transition-opacity group-hover/message:pointer-events-auto group-hover/message:opacity-100 group-focus-within/message:pointer-events-auto group-focus-within/message:opacity-100 [@media(hover:hover)]:flex",
+                            isSent ? "right-0" : "left-0",
+                          )}
+                        >
+                          {quickReactionButtons}
+                        </div>
+                      ) : null}
                     </div>
+
+                    {pickerIsOpen && currentUserId ? (
+                      <div
+                        aria-label="Quick reactions"
+                        className={cn(
+                          "absolute -top-11 z-10 flex items-center gap-0.5 rounded-xl border border-border bg-card p-1 shadow-md [@media(hover:hover)]:hidden",
+                          isSent ? "right-0" : "left-0",
+                        )}
+                      >
+                        {quickReactionButtons}
+                      </div>
+                    ) : null}
+
+                    {reactionGroups.length > 0 || currentUserId ? (
+                      <div
+                        className={cn(
+                          "mt-1 flex min-h-7 flex-wrap items-center gap-1",
+                          isSent ? "justify-end" : "justify-start",
+                        )}
+                      >
+                        {reactionGroups.map((group) => (
+                          <button
+                            key={group.emoji}
+                            type="button"
+                            aria-label={`${group.emoji}, ${group.count} ${group.count === 1 ? "reaction" : "reactions"}${group.reactedByMe ? ", reacted by you" : ""}`}
+                            aria-pressed={group.reactedByMe}
+                            title={`${group.count} ${group.count === 1 ? "reaction" : "reactions"}${group.reactedByMe ? " including yours" : ""}`}
+                            disabled={
+                              pendingReactions.has(
+                                `${message.id}:${group.emoji}`,
+                              ) || !QUICK_REACTIONS.includes(group.emoji as QuickReaction)
+                            }
+                            onClick={() =>
+                              QUICK_REACTIONS.includes(
+                                group.emoji as QuickReaction,
+                              ) &&
+                              void toggleReaction(
+                                message.id,
+                                group.emoji as QuickReaction,
+                              )
+                            }
+                            className={cn(
+                              "inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border px-2 text-xs transition hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:cursor-default",
+                              group.reactedByMe
+                                ? "border-(--daldal-border-strong) bg-primary/50"
+                                : "border-border bg-card",
+                            )}
+                          >
+                            <span aria-hidden="true">{group.emoji}</span>
+                            <span>{group.count}</span>
+                          </button>
+                        ))}
+                        <button
+                          type="button"
+                          aria-label={
+                            pickerIsOpen
+                              ? "Close reaction picker"
+                              : "Add a reaction"
+                          }
+                          aria-expanded={pickerIsOpen}
+                          onClick={() =>
+                            setActiveReactionPicker((active) =>
+                              active === message.id ? null : message.id,
+                            )
+                          }
+                          className="inline-flex size-7 cursor-pointer items-center justify-center rounded-full border border-border bg-card text-muted-foreground transition hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [@media(hover:hover)]:hidden"
+                        >
+                          <SmilePlus className="size-3.5" aria-hidden="true" />
+                        </button>
+                      </div>
+                    ) : null}
+
                     {isEndOfGroup ? (
                       <div
                         className={cn(
