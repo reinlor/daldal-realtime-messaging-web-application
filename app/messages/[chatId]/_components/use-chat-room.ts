@@ -1,0 +1,391 @@
+// Copyright 2026 Rehneil Lor, Jordan Colinco
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     https://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+"use client";
+
+import { useEffect, useMemo, useRef, useState, type SubmitEvent } from "react";
+
+import { createClient } from "@/lib/supabase/client";
+
+import type { DBMessage, DBReaction, QuickReaction, ReactionGroup } from "./types";
+
+export interface UseChatRoomResult {
+  messages: DBMessage[];
+  currentUserId: string | null;
+  isLoading: boolean;
+  sendError: string;
+  reactionError: string;
+  pendingReactions: Set<string>;
+  activeReactionPicker: string | null;
+  isOtherTyping: boolean;
+  draft: string;
+  reactionGroupsByMessage: Map<string, ReactionGroup[]>;
+  setActiveReactionPicker: (messageId: string | null | ((active: string | null) => string | null)) => void;
+  sendMessage: (event: SubmitEvent<HTMLFormElement>) => Promise<void>;
+  toggleReaction: (messageId: string, emoji: QuickReaction) => Promise<void>;
+  handleDraftChange: (value: string) => void;
+}
+
+export function useChatRoom(chatId: string): UseChatRoomResult {
+  const [supabase] = useState(() => createClient());
+  const [messages, setMessages] = useState<DBMessage[]>([]);
+  const [reactions, setReactions] = useState<DBReaction[]>([]);
+  const [draft, setDraft] = useState("");
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [sendError, setSendError] = useState("");
+  const [reactionError, setReactionError] = useState("");
+  const [pendingReactions, setPendingReactions] = useState<Set<string>>(
+    () => new Set(),
+  );
+  const [activeReactionPicker, setActiveReactionPicker] = useState<string | null>(
+    null,
+  );
+  const [isOtherTyping, setIsOtherTyping] = useState(false);
+  const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const typingStopRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const typingChannelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
+  const pendingReactionKeysRef = useRef(new Set<string>());
+
+  const reactionGroupsByMessage = useMemo(() => {
+    const groupsByMessage = new Map<string, Map<string, ReactionGroup>>();
+
+    for (const reaction of reactions) {
+      let groups = groupsByMessage.get(reaction.message_id);
+      if (!groups) {
+        groups = new Map();
+        groupsByMessage.set(reaction.message_id, groups);
+      }
+
+      const group = groups.get(reaction.emoji);
+      if (group) {
+        group.count += 1;
+        group.reactedByMe ||= reaction.user_id === currentUserId;
+      } else {
+        groups.set(reaction.emoji, {
+          emoji: reaction.emoji,
+          count: 1,
+          reactedByMe: reaction.user_id === currentUserId,
+        });
+      }
+    }
+
+    const result = new Map<string, ReactionGroup[]>();
+    for (const [messageId, groups] of groupsByMessage) {
+      result.set(messageId, [...groups.values()]);
+    }
+    return result;
+  }, [currentUserId, reactions]);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    async function initChat() {
+      setIsLoading(true);
+      setSendError("");
+      setReactionError("");
+      setReactions([]);
+      setActiveReactionPicker(null);
+
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (isMounted && user) setCurrentUserId(user.id);
+
+      const [messageResult, reactionResult] = await Promise.all([
+        supabase
+          .from("messages")
+          .select("*")
+          .eq("conversation_id", chatId)
+          .order("created_at", { ascending: true }),
+        supabase
+          .from("message_reactions")
+          .select("id, conversation_id, message_id, user_id, emoji, created_at")
+          .eq("conversation_id", chatId),
+      ]);
+
+      if (!isMounted) return;
+
+      const { data, error } = messageResult;
+      if (error) {
+        console.error("Failed to fetch messages:", error.message);
+      } else {
+        setMessages((data || []) as DBMessage[]);
+        if (user) {
+          const { error: readError } = await supabase.rpc("mark_conversation_messages_read", {
+            target_conversation_id: chatId,
+          });
+          if (!readError) {
+            const readAt = new Date().toISOString();
+            setMessages((current) => current.map((message) =>
+              message.sender_id !== user.id && !message.read_at
+                ? { ...message, read_at: readAt }
+                : message,
+            ));
+          }
+        }
+      }
+
+      if (reactionResult.error) {
+        console.error(
+          "Failed to fetch message reactions:",
+          reactionResult.error.message,
+        );
+      } else {
+        setReactions((reactionResult.data || []) as DBReaction[]);
+      }
+      setIsLoading(false);
+    }
+
+    initChat();
+    return () => {
+      isMounted = false;
+    };
+  }, [chatId, supabase]);
+
+  // Typing uses ephemeral broadcast events, while read receipts are persisted.
+  useEffect(() => {
+    const typingChannel = supabase
+      .channel(`room:${chatId}`)
+      .on("broadcast", { event: "typing" }, ({ payload }) => {
+        if (payload?.userId === currentUserId) return;
+        setIsOtherTyping(true);
+        if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+        typingTimeoutRef.current = setTimeout(() => setIsOtherTyping(false), 2500);
+      })
+      .on("broadcast", { event: "typing_stop" }, ({ payload }) => {
+        if (payload?.userId !== currentUserId) setIsOtherTyping(false);
+      })
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "messages",
+          filter: `conversation_id=eq.${chatId}`,
+        },
+        (payload) => {
+          const newMessage = payload.new as DBMessage;
+          setMessages((prev) =>
+            prev.some((msg) => msg.id === newMessage.id)
+              ? prev
+              : [...prev, newMessage],
+          );
+          if (newMessage.sender_id !== currentUserId) {
+            void supabase.rpc("mark_conversation_messages_read", {
+              target_conversation_id: chatId,
+            });
+          }
+        },
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "UPDATE",
+          schema: "public",
+          table: "messages",
+          filter: `conversation_id=eq.${chatId}`,
+        },
+        ({ new: updated }) => {
+          const message = updated as DBMessage;
+          setMessages((prev) => prev.map((item) => item.id === message.id ? { ...item, read_at: message.read_at } : item));
+        },
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "message_reactions",
+          filter: `conversation_id=eq.${chatId}`,
+        },
+        ({ new: inserted }) => {
+          const reaction = inserted as DBReaction;
+          setReactions((current) =>
+            current.some((item) => item.id === reaction.id)
+              ? current
+              : [...current, reaction],
+          );
+        },
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "DELETE",
+          schema: "public",
+          table: "message_reactions",
+          filter: `conversation_id=eq.${chatId}`,
+        },
+        ({ old: deleted }) => {
+          const reaction = deleted as Partial<DBReaction>;
+          setReactions((current) =>
+            current.filter((item) =>
+              reaction.id
+                ? item.id !== reaction.id
+                : item.message_id !== reaction.message_id ||
+                  item.user_id !== reaction.user_id ||
+                  item.emoji !== reaction.emoji,
+            ),
+          );
+        },
+      )
+      .subscribe();
+    typingChannelRef.current = typingChannel;
+
+    return () => {
+      if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+      if (typingStopRef.current) clearTimeout(typingStopRef.current);
+      setIsOtherTyping(false);
+      typingChannelRef.current = null;
+      supabase.removeChannel(typingChannel);
+    };
+  }, [chatId, currentUserId, supabase]);
+
+  const sendMessage = async (event: SubmitEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const text = draft.trim();
+    if (!text || !currentUserId) return;
+
+    setSendError("");
+    setDraft("");
+
+    const { error } = await supabase.from("messages").insert({
+      conversation_id: chatId,
+      sender_id: currentUserId,
+      content: text,
+    });
+
+    if (error) {
+      console.error("Failed to send message:", error.message);
+      setDraft(text);
+      setSendError(error.message || "Could not send message.");
+    } else {
+      if (typingStopRef.current) clearTimeout(typingStopRef.current);
+      if (typingChannelRef.current && currentUserId) {
+        void typingChannelRef.current.send({
+          type: "broadcast",
+          event: "typing_stop",
+          payload: { userId: currentUserId },
+        });
+      }
+    }
+  };
+
+  const toggleReaction = async (messageId: string, emoji: QuickReaction) => {
+    if (!currentUserId) return;
+
+    const pendingKey = `${messageId}:${emoji}`;
+    if (pendingReactionKeysRef.current.has(pendingKey)) return;
+    pendingReactionKeysRef.current.add(pendingKey);
+    setPendingReactions((current) => new Set(current).add(pendingKey));
+    setReactionError("");
+
+    const alreadyReacted = reactions.some(
+      (reaction) =>
+        reaction.message_id === messageId &&
+        reaction.user_id === currentUserId &&
+        reaction.emoji === emoji,
+    );
+
+    try {
+      if (alreadyReacted) {
+        const { error } = await supabase
+          .from("message_reactions")
+          .delete()
+          .eq("conversation_id", chatId)
+          .eq("message_id", messageId)
+          .eq("user_id", currentUserId)
+          .eq("emoji", emoji);
+
+        if (error) throw error;
+
+        setReactions((current) =>
+          current.filter(
+            (reaction) =>
+              !(
+                reaction.message_id === messageId &&
+                reaction.user_id === currentUserId &&
+                reaction.emoji === emoji
+              ),
+          ),
+        );
+      } else {
+        const { data, error } = await supabase
+          .from("message_reactions")
+          .insert({
+            conversation_id: chatId,
+            message_id: messageId,
+            user_id: currentUserId,
+            emoji,
+          })
+          .select("id, conversation_id, message_id, user_id, emoji, created_at")
+          .single();
+
+        if (error) throw error;
+
+        if (data) {
+          const reaction = data as DBReaction;
+          setReactions((current) =>
+            current.some((item) => item.id === reaction.id)
+              ? current
+              : [...current, reaction],
+          );
+        }
+      }
+    } catch (error) {
+      console.error("Failed to update message reaction:", error);
+      setReactionError("Could not save your reaction. Please try again.");
+    } finally {
+      pendingReactionKeysRef.current.delete(pendingKey);
+      setPendingReactions((current) => {
+        const next = new Set(current);
+        next.delete(pendingKey);
+        return next;
+      });
+    }
+  };
+
+  const handleDraftChange = (value: string) => {
+    setDraft(value);
+    const channel = typingChannelRef.current;
+    if (!channel || !currentUserId) return;
+
+    if (value.trim()) {
+      void channel.send({ type: "broadcast", event: "typing", payload: { userId: currentUserId } });
+      if (typingStopRef.current) clearTimeout(typingStopRef.current);
+      typingStopRef.current = setTimeout(() => {
+        void channel.send({ type: "broadcast", event: "typing_stop", payload: { userId: currentUserId } });
+      }, 1200);
+    } else {
+      void channel.send({ type: "broadcast", event: "typing_stop", payload: { userId: currentUserId } });
+    }
+  };
+
+  return {
+    messages,
+    currentUserId,
+    isLoading,
+    sendError,
+    reactionError,
+    pendingReactions,
+    activeReactionPicker,
+    isOtherTyping,
+    draft,
+    reactionGroupsByMessage,
+    setActiveReactionPicker,
+    sendMessage,
+    toggleReaction,
+    handleDraftChange,
+  };
+}
