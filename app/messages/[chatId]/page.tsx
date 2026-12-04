@@ -59,6 +59,31 @@ interface ChatPageProps {
   params: Promise<{ chatId: string }>;
 }
 
+function formatLastSeen(lastSeen: string) {
+  const elapsedSeconds = Math.max(
+    0,
+    Math.floor((Date.now() - new Date(lastSeen).getTime()) / 1000),
+  );
+
+  if (elapsedSeconds < 60) return "just now";
+
+  const formatter = new Intl.RelativeTimeFormat(undefined, {
+    numeric: "auto",
+  });
+
+  if (elapsedSeconds < 60 * 60) {
+    return formatter.format(-Math.floor(elapsedSeconds / 60), "minute");
+  }
+  if (elapsedSeconds < 24 * 60 * 60) {
+    return formatter.format(-Math.floor(elapsedSeconds / (60 * 60)), "hour");
+  }
+  if (elapsedSeconds < 7 * 24 * 60 * 60) {
+    return formatter.format(-Math.floor(elapsedSeconds / (24 * 60 * 60)), "day");
+  }
+
+  return new Date(lastSeen).toLocaleDateString();
+}
+
 export default function ChatRoomPage({ params }: ChatPageProps) {
   const { chatId } = use(params);
   const [supabase] = useState(() => createClient());
@@ -79,6 +104,15 @@ export default function ChatRoomPage({ params }: ChatPageProps) {
 
   const activeChat = chats.find((chat) => chat.id === chatId) ?? null;
   const chatTitle = activeChat?.name ?? "Chat Room";
+  const presenceLabel = !activeChat
+    ? "Direct message"
+    : activeChat.isGroup
+      ? "Group conversation"
+      : activeChat.isOnline
+        ? "Online"
+        : activeChat.lastSeen
+          ? `Last seen ${formatLastSeen(activeChat.lastSeen)}`
+          : "Offline";
 
   // Auto-scroll to bottom of messages
   const scrollToBottom = () => {
@@ -282,11 +316,7 @@ export default function ChatRoomPage({ params }: ChatPageProps) {
             <p className="truncate text-xs text-muted-foreground">
               {isOtherTyping
                 ? "Typing…"
-                : activeChat?.isGroup
-                  ? "Group conversation"
-                  : activeChat?.isOnline
-                    ? "Online"
-                    : "Direct message"}
+                : presenceLabel}
             </p>
           </div>
         </div>
@@ -491,8 +521,8 @@ export default function ChatRoomPage({ params }: ChatPageProps) {
                     <span>Direct message</span>
                   )}
                 </Badge>
-                {activeChat?.isOnline ? (
-                  <Badge variant="outline">Online</Badge>
+                {!activeChat?.isGroup ? (
+                  <Badge variant="outline">{presenceLabel}</Badge>
                 ) : null}
               </div>
             </div>

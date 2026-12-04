@@ -8,6 +8,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
 } from "react";
 import { createClient } from "@/utils/supabase/client";
@@ -17,7 +18,9 @@ export interface FormattedChat {
   name: string;
   isGroup: boolean;
   avatarUrl: string | null;
+  partnerId: string | null;
   isOnline: boolean;
+  lastSeen: string | null;
   unread: number;
   messages: {
     id: string;
@@ -41,6 +44,9 @@ const SidebarContext = createContext<SidebarContextType | undefined>(undefined);
 
 export function SidebarProvider({ children }: { children: ReactNode }) {
   const [supabase] = useState(() => createClient());
+  const onlineUsersRef = useRef<Set<string>>(new Set());
+  const contactIdsRef = useRef<Set<string>>(new Set());
+  const presenceCleanupRef = useRef<(() => void) | null>(null);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [chats, setChats] = useState<FormattedChat[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -54,6 +60,7 @@ export function SidebarProvider({ children }: { children: ReactNode }) {
     } = await supabase.auth.getUser();
 
     if (!user) {
+      contactIdsRef.current = new Set();
       setChats([]);
       setIsLoading(false);
       return;
@@ -66,6 +73,7 @@ export function SidebarProvider({ children }: { children: ReactNode }) {
       .eq("user_id", user.id);
 
     if (memberError || !memberRows || memberRows.length === 0) {
+      contactIdsRef.current = new Set();
       setChats([]);
       setIsLoading(false);
       return;
@@ -86,7 +94,8 @@ export function SidebarProvider({ children }: { children: ReactNode }) {
         profiles (
           id,
           display_name,
-          avatar_url
+          avatar_url,
+          last_seen
         )
       ),
       messages (
@@ -109,19 +118,24 @@ export function SidebarProvider({ children }: { children: ReactNode }) {
     const formattedChats: FormattedChat[] = conversationsData.map((conv) => {
       let chatName = conv.name || "Group Chat";
       let avatarUrl: string | null = null;
+      let partnerId: string | null = null;
+      let lastSeen: string | null = null;
 
       if (!conv.is_group) {
         const partnerMember = conv.conversation_members.find(
           (m) => m.user_id !== user.id,
         );
+        partnerId = partnerMember?.user_id ?? null;
         const partnerProfile = partnerMember?.profiles as unknown as {
           display_name: string;
           avatar_url: string | null;
+          last_seen: string | null;
         } | null;
 
         if (partnerProfile) {
           chatName = partnerProfile.display_name;
           avatarUrl = partnerProfile.avatar_url;
+          lastSeen = partnerProfile.last_seen;
         }
       }
 
@@ -140,12 +154,19 @@ export function SidebarProvider({ children }: { children: ReactNode }) {
         name: chatName,
         isGroup: conv.is_group,
         avatarUrl,
-        isOnline: false,
+        partnerId,
+        isOnline: partnerId ? onlineUsersRef.current.has(partnerId) : false,
+        lastSeen,
         unread: 0,
         messages: formattedMessages,
       };
     });
 
+    contactIdsRef.current = new Set(
+      formattedChats
+        .map((chat) => chat.partnerId)
+        .filter((userId): userId is string => Boolean(userId)),
+    );
     setChats(formattedChats);
     setIsLoading(false);
   }, [supabase]);
@@ -153,12 +174,112 @@ export function SidebarProvider({ children }: { children: ReactNode }) {
   // Initial Fetch & Realtime Updates for Sidebar
   useEffect(() => {
     let isMounted = true;
+    let presenceChannel: ReturnType<typeof supabase.channel> | null = null;
+    let hasReceivedInitialPresence = false;
+    let previousOnlineUsers = new Set<string>();
 
     async function initConversations() {
       await fetchConversations();
     }
 
     initConversations();
+
+    async function subscribeToPresence() {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+
+      if (!isMounted || !user) return;
+
+      presenceChannel = supabase.channel("daldal-presence", {
+        config: {
+          presence: { key: user.id },
+          private: true,
+        },
+      });
+
+      presenceChannel.on("presence", { event: "sync" }, () => {
+        if (!presenceChannel || !isMounted) return;
+
+        const presenceState = presenceChannel.presenceState<{
+          userId?: string;
+        }>();
+        const onlineUsers = new Set(
+          Object.values(presenceState)
+            .flat()
+            .map((presence) => presence.userId)
+            .filter((userId): userId is string => Boolean(userId)),
+        );
+        const departedUsers = hasReceivedInitialPresence
+          ? [...previousOnlineUsers].filter((id) => !onlineUsers.has(id))
+          : [];
+
+        hasReceivedInitialPresence = true;
+        previousOnlineUsers = onlineUsers;
+        onlineUsersRef.current = onlineUsers;
+        setChats((current) =>
+          current.map((chat) => ({
+            ...chat,
+            isOnline: chat.partnerId ? onlineUsers.has(chat.partnerId) : false,
+          })),
+        );
+
+        for (const userId of departedUsers) {
+          if (!contactIdsRef.current.has(userId)) continue;
+
+          void supabase
+            .rpc("record_contact_last_seen", { target_user_id: userId })
+            .then(({ data, error }) => {
+              if (error) {
+                console.error("Could not record contact last seen:", error.message);
+                return;
+              }
+
+              if (typeof data !== "string" || !isMounted) return;
+              setChats((current) =>
+                current.map((chat) =>
+                  chat.partnerId === userId
+                    ? { ...chat, lastSeen: data }
+                    : chat,
+                ),
+              );
+            });
+        }
+      });
+
+      presenceChannel.subscribe((status) => {
+        if (status === "SUBSCRIBED" && isMounted) {
+          void presenceChannel?.track({ userId: user.id });
+        }
+      });
+
+      const updateOwnLastSeen = () => {
+        void supabase.rpc("record_own_last_seen");
+      };
+      const handleVisibilityChange = () => {
+        if (document.visibilityState === "hidden") {
+          void presenceChannel?.untrack();
+          updateOwnLastSeen();
+        } else {
+          void presenceChannel?.track({ userId: user.id });
+        }
+      };
+      const handlePageHide = () => {
+        void presenceChannel?.untrack();
+        updateOwnLastSeen();
+      };
+
+      document.addEventListener("visibilitychange", handleVisibilityChange);
+      window.addEventListener("pagehide", handlePageHide);
+
+      const cleanupPresenceListeners = () => {
+        document.removeEventListener("visibilitychange", handleVisibilityChange);
+        window.removeEventListener("pagehide", handlePageHide);
+      };
+      presenceCleanupRef.current = cleanupPresenceListeners;
+    }
+
+    void subscribeToPresence();
 
     // Subscribe to new messages across any conversation
     const channel = supabase
@@ -175,6 +296,11 @@ export function SidebarProvider({ children }: { children: ReactNode }) {
     return () => {
       isMounted = false;
       supabase.removeChannel(channel);
+      presenceCleanupRef.current?.();
+      presenceCleanupRef.current = null;
+      if (presenceChannel) void supabase.rpc("record_own_last_seen");
+      if (presenceChannel) supabase.removeChannel(presenceChannel);
+      onlineUsersRef.current = new Set();
     };
   }, [fetchConversations, supabase]);
 
