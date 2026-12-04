@@ -52,6 +52,7 @@ interface DBMessage {
   sender_id: string;
   content: string;
   created_at: string;
+  read_at: string | null;
 }
 
 interface ChatPageProps {
@@ -70,7 +71,11 @@ export default function ChatRoomPage({ params }: ChatPageProps) {
   const [sendError, setSendError] = useState("");
   const [isInfoOpen, setIsInfoOpen] = useState(false);
   const [attachNotice, setAttachNotice] = useState(false);
+  const [isOtherTyping, setIsOtherTyping] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const typingStopRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const typingChannelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
 
   const activeChat = chats.find((chat) => chat.id === chatId) ?? null;
   const chatTitle = activeChat?.name ?? "Chat Room";
@@ -106,7 +111,20 @@ export default function ChatRoomPage({ params }: ChatPageProps) {
       if (error) {
         console.error("Failed to fetch messages:", error.message);
       } else {
-        setMessages(data || []);
+        setMessages((data || []) as DBMessage[]);
+        if (user) {
+          const { error: readError } = await supabase.rpc("mark_conversation_messages_read", {
+            target_conversation_id: chatId,
+          });
+          if (!readError) {
+            const readAt = new Date().toISOString();
+            setMessages((current) => current.map((message) =>
+              message.sender_id !== user.id && !message.read_at
+                ? { ...message, read_at: readAt }
+                : message,
+            ));
+          }
+        }
       }
       setIsLoading(false);
     }
@@ -117,10 +135,19 @@ export default function ChatRoomPage({ params }: ChatPageProps) {
     };
   }, [chatId, supabase]);
 
-  // 2. Realtime WebSocket Subscription
+  // Typing uses ephemeral broadcast events, while read receipts are persisted.
   useEffect(() => {
-    const channel = supabase
+    const typingChannel = supabase
       .channel(`room:${chatId}`)
+      .on("broadcast", { event: "typing" }, ({ payload }) => {
+        if (payload?.userId === currentUserId) return;
+        setIsOtherTyping(true);
+        if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+        typingTimeoutRef.current = setTimeout(() => setIsOtherTyping(false), 2500);
+      })
+      .on("broadcast", { event: "typing_stop" }, ({ payload }) => {
+        if (payload?.userId !== currentUserId) setIsOtherTyping(false);
+      })
       .on(
         "postgres_changes",
         {
@@ -136,14 +163,37 @@ export default function ChatRoomPage({ params }: ChatPageProps) {
               ? prev
               : [...prev, newMessage],
           );
+          if (newMessage.sender_id !== currentUserId) {
+            void supabase.rpc("mark_conversation_messages_read", {
+              target_conversation_id: chatId,
+            });
+          }
+        },
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "UPDATE",
+          schema: "public",
+          table: "messages",
+          filter: `conversation_id=eq.${chatId}`,
+        },
+        ({ new: updated }) => {
+          const message = updated as DBMessage;
+          setMessages((prev) => prev.map((item) => item.id === message.id ? { ...item, read_at: message.read_at } : item));
         },
       )
       .subscribe();
+    typingChannelRef.current = typingChannel;
 
     return () => {
-      supabase.removeChannel(channel);
+      if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+      if (typingStopRef.current) clearTimeout(typingStopRef.current);
+      setIsOtherTyping(false);
+      typingChannelRef.current = null;
+      supabase.removeChannel(typingChannel);
     };
-  }, [chatId, supabase]);
+  }, [chatId, currentUserId, supabase]);
 
   // Auto-scroll whenever messages change
   useEffect(() => {
@@ -169,6 +219,31 @@ export default function ChatRoomPage({ params }: ChatPageProps) {
       console.error("Failed to send message:", error.message);
       setDraft(text);
       setSendError(error.message || "Could not send message.");
+    } else {
+      if (typingStopRef.current) clearTimeout(typingStopRef.current);
+      if (typingChannelRef.current && currentUserId) {
+        void typingChannelRef.current.send({
+          type: "broadcast",
+          event: "typing_stop",
+          payload: { userId: currentUserId },
+        });
+      }
+    }
+  };
+
+  const handleDraftChange = (value: string) => {
+    setDraft(value);
+    const channel = typingChannelRef.current;
+    if (!channel || !currentUserId) return;
+
+    if (value.trim()) {
+      void channel.send({ type: "broadcast", event: "typing", payload: { userId: currentUserId } });
+      if (typingStopRef.current) clearTimeout(typingStopRef.current);
+      typingStopRef.current = setTimeout(() => {
+        void channel.send({ type: "broadcast", event: "typing_stop", payload: { userId: currentUserId } });
+      }, 1200);
+    } else {
+      void channel.send({ type: "broadcast", event: "typing_stop", payload: { userId: currentUserId } });
     }
   };
 
@@ -205,11 +280,13 @@ export default function ChatRoomPage({ params }: ChatPageProps) {
               {chatTitle}
             </h2>
             <p className="truncate text-xs text-muted-foreground">
-              {activeChat?.isGroup
-                ? "Group conversation"
-                : activeChat?.isOnline
-                  ? "Online"
-                  : "Direct message"}
+              {isOtherTyping
+                ? "Typing…"
+                : activeChat?.isGroup
+                  ? "Group conversation"
+                  : activeChat?.isOnline
+                    ? "Online"
+                    : "Direct message"}
             </p>
           </div>
         </div>
@@ -311,7 +388,11 @@ export default function ChatRoomPage({ params }: ChatPageProps) {
                       >
                         <time>{formattedTime}</time>
                         {isSent ? (
-                          <Check className="h-3 w-3" aria-hidden="true" />
+                          <span className="inline-flex items-center" title={message.read_at ? "Read" : "Sent"}>
+                            <Check className="h-3 w-3" aria-hidden="true" />
+                            {message.read_at ? <Check className="-ml-2 h-3 w-3" aria-hidden="true" /> : null}
+                            <span className="sr-only">{message.read_at ? "Read" : "Sent"}</span>
+                          </span>
                         ) : null}
                       </div>
                     ) : null}
@@ -321,6 +402,11 @@ export default function ChatRoomPage({ params }: ChatPageProps) {
             })
           )}
           <div ref={messagesEndRef} />
+          {isOtherTyping ? (
+            <p className="px-2 pt-1 text-xs text-muted-foreground" aria-live="polite">
+              {chatTitle} is typing…
+            </p>
+          ) : null}
         </div>
       </section>
 
@@ -357,7 +443,7 @@ export default function ChatRoomPage({ params }: ChatPageProps) {
                 id="message-draft"
                 aria-label="Write a message"
                 value={draft}
-                onChange={(e) => setDraft(e.target.value)}
+                onChange={(e) => handleDraftChange(e.target.value)}
                 placeholder="Write a message..."
                 className="cursor-text rounded-xl px-4"
               />
