@@ -117,6 +117,12 @@ export function MessageBubble({
     };
   }, [isDeleteConfirmationOpen]);
 
+  useEffect(() => {
+    if (isDeleteConfirmationOpen && isDeleting && document.activeElement === document.body) {
+      deleteDialogRef.current?.focus();
+    }
+  }, [isDeleteConfirmationOpen, isDeleting]);
+
   const confirmDelete = async () => {
     if (isDeleting || !canManage) return;
     isDeletingRef.current = true;
@@ -362,6 +368,7 @@ export function MessageBubble({
             ref={deleteDialogRef}
             role="alertdialog"
             aria-modal="true"
+            tabIndex={-1}
             aria-labelledby={deleteDialogTitleId}
             aria-describedby={deleteDialogDescriptionId}
             className="relative z-10 w-full max-w-md rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-2xl"
@@ -372,6 +379,11 @@ export function MessageBubble({
               );
               const first = controls[0];
               const last = controls[controls.length - 1];
+              if (controls.length === 0) {
+                event.preventDefault();
+                deleteDialogRef.current?.focus();
+                return;
+              }
               if (event.shiftKey && document.activeElement === first) {
                 event.preventDefault();
                 last?.focus();
