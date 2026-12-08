@@ -76,6 +76,9 @@ export function MessageBubble({
   const deleteDialogTitleId = useId();
   const deleteDialogDescriptionId = useId();
   const touchStartXRef = useRef<number | null>(null);
+  const touchStartYRef = useRef<number | null>(null);
+  const swipeResetTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [swipeOffset, setSwipeOffset] = useState(0);
   const isSent = message.sender_id === currentUserId;
   const isSending = message.status === "sending";
   const isFailed = message.status === "failed";
@@ -84,6 +87,7 @@ export function MessageBubble({
   const canManage = isSent && !isSending && !isFailed && !isDeleted && now < actionExpiresAt;
   const canReact = Boolean(currentUserId) && !isSending && !isDeleted;
   const canReply = Boolean(currentUserId) && !isSending;
+  const isSwipingForReply = Math.abs(swipeOffset) > 8;
   const isNewGroup = !prevMessage || prevMessage.sender_id !== message.sender_id;
   const isEndOfGroup = !nextMessage || nextMessage.sender_id !== message.sender_id;
 
@@ -103,6 +107,10 @@ export function MessageBubble({
     const timeout = setTimeout(() => setNow(Date.now()), actionExpiresAt - Date.now());
     return () => clearTimeout(timeout);
   }, [actionExpiresAt, isDeleted, isSent, now]);
+
+  useEffect(() => () => {
+    if (swipeResetTimeoutRef.current) clearTimeout(swipeResetTimeoutRef.current);
+  }, []);
 
   useEffect(() => {
     if (!isDeleteConfirmationOpen) return;
@@ -189,20 +197,55 @@ export function MessageBubble({
   return (
     <article
       id={`message-${message.id}`}
-      onTouchStart={(event) => { touchStartXRef.current = event.changedTouches[0]?.clientX ?? null; }}
+      onTouchStart={(event) => {
+        if (!canReply) return;
+        if (swipeResetTimeoutRef.current) clearTimeout(swipeResetTimeoutRef.current);
+        touchStartXRef.current = event.changedTouches[0]?.clientX ?? null;
+        touchStartYRef.current = event.changedTouches[0]?.clientY ?? null;
+        setSwipeOffset(0);
+      }}
+      onTouchMove={(event) => {
+        if (touchStartXRef.current === null || touchStartYRef.current === null) return;
+        const touch = event.changedTouches[0];
+        if (!touch || Math.abs(touch.clientX - touchStartXRef.current) < Math.abs(touch.clientY - touchStartYRef.current)) return;
+        setSwipeOffset(Math.max(-76, Math.min(76, touch.clientX - touchStartXRef.current)));
+      }}
       onTouchEnd={(event) => {
         const startX = touchStartXRef.current;
         touchStartXRef.current = null;
+        touchStartYRef.current = null;
         const endX = event.changedTouches[0]?.clientX;
-        if (startX !== null && endX !== undefined && startX - endX > 64 && canReply) onReply(message.id);
+        if (startX !== null && endX !== undefined && Math.abs(endX - startX) >= 64 && canReply) {
+          onReply(message.id);
+          swipeResetTimeoutRef.current = setTimeout(() => setSwipeOffset(0), 180);
+        } else {
+          setSwipeOffset(0);
+        }
       }}
+      onTouchCancel={() => { touchStartXRef.current = null; touchStartYRef.current = null; setSwipeOffset(0); }}
       className={cn(
-        "flex items-end gap-2",
+        "relative flex items-end gap-2",
         isSent ? "justify-end" : "justify-start",
         isNewGroup && index > 0 ? "mt-3" : null,
       )}
     >
+      {isSwipingForReply ? (
+        <span
+          aria-hidden="true"
+          className={cn(
+            "pointer-events-none absolute top-1/2 z-0 flex size-8 -translate-y-1/2 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-sm transition-[opacity,transform] duration-100",
+            swipeOffset > 0 ? "left-1" : "right-1",
+          )}
+          style={{ opacity: Math.min(1, Math.abs(swipeOffset) / 48), transform: `translateY(-50%) scale(${Math.min(1, Math.abs(swipeOffset) / 48)})` }}
+        >
+          <Reply className="size-4" />
+        </span>
+      ) : null}
       <div
+        style={{
+          transform: `translateX(${swipeOffset * 0.35}px)`,
+          transition: touchStartXRef.current === null ? "transform 180ms ease-out" : "none",
+        }}
         className={cn(
           "group/message relative flex min-w-0 max-w-[78%] flex-col sm:max-w-[65%]",
           isSent ? "items-end" : "items-start",
