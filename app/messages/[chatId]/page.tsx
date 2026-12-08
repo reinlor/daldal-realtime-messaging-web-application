@@ -92,7 +92,9 @@ export default function ChatRoomPage({ params }: ChatPageProps) {
                 pendingReactions={chat.pendingReactions}
                 pickerIsOpen={chat.activeReactionPicker === message.id}
                 toggleReaction={(messageId, emoji) => { void chat.toggleReaction(messageId, emoji); }}
-                setActiveReactionPicker={chat.setActiveReactionPicker} />
+                setActiveReactionPicker={chat.setActiveReactionPicker}
+                retryMessage={chat.retryMessage}
+                dismissFailedMessage={chat.dismissFailedMessage} />
             ))
           )}
           <div ref={messagesEndRef} />
