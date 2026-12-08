@@ -68,7 +68,7 @@ export function MobileMessageActions({
   if (!overlay || !message) return null;
   const dismiss = () => setOverlay(null);
 
-  const pillWidth = QUICK_REACTIONS.length * 36 + 8;
+  const pillWidth = QUICK_REACTIONS.length * 44 + (QUICK_REACTIONS.length - 1) * 2 + 10;
   const viewportWidth = typeof window === "undefined" ? 0 : window.innerWidth;
   const pillLeft = viewportWidth
     ? Math.max(8, Math.min(viewportWidth - pillWidth - 8, overlay.left + (overlay.width - pillWidth) / 2))
@@ -104,7 +104,7 @@ export function MobileMessageActions({
                   onClearPicker();
                   dismiss();
                 }}
-                className="flex size-8 items-center justify-center rounded-full text-base transition hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-50"
+                className="flex size-11 shrink-0 items-center justify-center rounded-full text-base transition hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-50"
               >
                 {emoji}
               </button>

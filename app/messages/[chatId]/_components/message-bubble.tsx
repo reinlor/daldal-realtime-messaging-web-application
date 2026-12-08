@@ -89,6 +89,7 @@ export function MessageBubble({
   const moreMenuRef = useRef<HTMLDivElement>(null);
   const desktopActionsRef = useRef<HTMLDivElement>(null);
   const reactionPickerRef = useRef<HTMLDivElement>(null);
+  const reactionTriggerRef = useRef<HTMLButtonElement>(null);
   const messageSurfaceRef = useRef<HTMLDivElement>(null);
   const longPressTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const longPressPointerIdRef = useRef<number | null>(null);
@@ -107,7 +108,7 @@ export function MessageBubble({
   const actionExpiresAt = new Date(message.created_at).getTime() + MESSAGE_ACTION_WINDOW_MS;
   const canManage = isSent && !isSending && !isFailed && !isDeleted && now < actionExpiresAt;
   const canReact = Boolean(currentUserId) && !isSending && !isDeleted;
-  const canReply = Boolean(currentUserId) && !isSending;
+  const canReply = Boolean(currentUserId) && !isSending && !isFailed && !isDeleted;
   const isSwipingForReply = Math.abs(swipeOffset) > 8;
   const isNewGroup = !prevMessage || prevMessage.sender_id !== message.sender_id;
   const isEndOfGroup = !nextMessage || nextMessage.sender_id !== message.sender_id;
@@ -153,7 +154,11 @@ export function MessageBubble({
     };
     const handlePointerDown = (event: PointerEvent) => {
       const target = event.target as Node;
-      if (desktopActionsRef.current?.contains(target) || reactionPickerRef.current?.contains(target)) return;
+      if (
+        desktopActionsRef.current?.contains(target) ||
+        reactionPickerRef.current?.contains(target) ||
+        reactionTriggerRef.current?.contains(target)
+      ) return;
       closePopovers();
     };
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -579,10 +584,11 @@ export function MessageBubble({
 
         {message.edited_at && !isDeleted ? <span className="mt-1 text-[10px] text-muted-foreground">Edited</span> : null}
 
-        {!isDeleted && reactionGroups.length > 0 ? (
+        {!isDeleted && (reactionGroups.length > 0 || canReact) ? (
           <div
             className={cn(
-              "mt-1 flex min-h-7 max-w-full flex-wrap items-center gap-1",
+              "relative flex max-w-full flex-wrap items-center gap-1",
+              reactionGroups.length > 0 ? "mt-1" : "[@media(hover:none)]:mt-1 [@media(pointer:coarse)]:mt-1",
               isSent ? "justify-end" : "justify-start",
             )}
           >
@@ -612,6 +618,23 @@ export function MessageBubble({
                 <span>{group.count}</span>
               </button>
             ))}
+            {canReact ? (
+              <button
+                ref={reactionTriggerRef}
+                type="button"
+                aria-label={pickerIsOpen ? "Close reaction picker" : "Add a reaction"}
+                aria-expanded={pickerIsOpen}
+                title="Add a reaction"
+                onClick={() => setActiveReactionPicker((active) => active === message.id ? null : message.id)}
+                className={cn(
+                  "inline-flex size-7 cursor-pointer items-center justify-center rounded-full border border-border bg-card text-muted-foreground transition hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+                  "[@media(hover:hover)_and_(pointer:fine)]:pointer-events-none [@media(hover:hover)_and_(pointer:fine)]:absolute [@media(hover:hover)_and_(pointer:fine)]:top-0 [@media(hover:hover)_and_(pointer:fine)]:-translate-y-full [@media(hover:hover)_and_(pointer:fine)]:opacity-0 [@media(hover:hover)_and_(pointer:fine)]:focus-visible:pointer-events-auto [@media(hover:hover)_and_(pointer:fine)]:focus-visible:opacity-100",
+                  isSent ? "right-0" : "left-0",
+                )}
+              >
+                <Smile className="size-3.5" aria-hidden="true" />
+              </button>
+            ) : null}
           </div>
         ) : null}
 

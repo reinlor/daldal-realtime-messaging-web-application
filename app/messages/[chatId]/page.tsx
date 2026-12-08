@@ -36,7 +36,7 @@ export default function ChatRoomPage({ params }: ChatPageProps) {
   const [longPressOverlay, setLongPressOverlay] = useState<LongPressOverlayState | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const activeChat = chats.find((item) => item.id === chatId) ?? null;
-  const replyToMessage = chat.messages.find((message) => message.id === chat.replyToMessageId) ?? null;
+  const replyToMessage = chat.messagesById.get(chat.replyToMessageId ?? "") ?? null;
   const chatTitle = activeChat?.name ?? "Chat Room";
   const presenceLabel = !activeChat ? "Direct message"
     : activeChat.isGroup ? "Group conversation"
@@ -94,7 +94,7 @@ export default function ChatRoomPage({ params }: ChatPageProps) {
           ) : (
             chat.messages.map((message, index) => (
               <MessageBubble key={message.client_id ?? message.id} message={message} index={index}
-                replyToMessage={chat.messages.find((item) => item.id === message.reply_to_message_id) ?? null}
+                replyToMessage={message.reply_to_message_id ? chat.messagesById.get(message.reply_to_message_id) ?? null : null}
                 onReply={chat.setReplyToMessageId}
                 onJumpToMessage={(messageId) => document.getElementById(`message-${messageId}`)?.scrollIntoView({ behavior: "smooth", block: "center" })}
                 prevMessage={chat.messages[index - 1]} nextMessage={chat.messages[index + 1]}
