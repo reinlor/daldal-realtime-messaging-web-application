@@ -18,10 +18,10 @@ import { Separator } from "@/components/ui/separator";
 
 export default function ForgotPasswordPage() {
   return (
-    <Card className="w-full max-w-xl rounded-3xl p-2 shadow-sm sm:p-4">
+    <Card className="w-full min-w-0 max-w-xl rounded-3xl p-2 shadow-sm sm:p-4">
       <CardHeader className="gap-4">
         <nav
-          className="mb-2 flex items-center justify-between gap-4"
+          className="mb-2 flex flex-wrap items-center justify-between gap-4"
           aria-label="Page navigation"
         >
           <Link

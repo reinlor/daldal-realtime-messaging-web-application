@@ -37,8 +37,8 @@ export function MessageComposer({
   const [attachNotice, setAttachNotice] = useState(false);
 
   return (
-    <footer className="border-t border-border bg-background px-4 py-4 sm:px-8">
-      <div className="mx-auto max-w-3xl space-y-2.5">
+    <footer className="shrink-0 border-t border-border bg-background px-4 py-4 sm:px-8">
+      <div className="mx-auto w-full max-w-3xl min-w-0 space-y-2.5">
         {sendError ? (
           <Alert variant="destructive" role="alert">
             <AlertCircle aria-hidden="true" />

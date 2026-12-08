@@ -65,11 +65,11 @@ export function ConversationInfoSheet({
             <Avatar chat={activeChat} name={chatTitle} size="lg" />
             {activeChat?.isOnline ? <AvatarBadge /> : null}
           </span>
-          <div className="space-y-1">
-            <h3 className="text-base font-bold text-foreground">
+          <div className="w-full min-w-0 space-y-1">
+            <h3 className="break-words text-base font-bold text-foreground">
               {chatTitle}
             </h3>
-            <div className="flex items-center justify-center gap-2">
+            <div className="flex flex-wrap items-center justify-center gap-2">
               <Badge variant="soft" className="gap-1">
                 {activeChat?.isGroup ? (
                   <>
@@ -89,14 +89,14 @@ export function ConversationInfoSheet({
 
         <Separator className="my-6" />
 
-        <dl className="space-y-3 text-sm">
-          <div className="flex items-center justify-between rounded-xl border border-border bg-(--daldal-surface-soft) px-4 py-3">
+        <dl className="min-w-0 space-y-3 text-sm">
+          <div className="flex min-w-0 items-center justify-between gap-4 rounded-xl border border-border bg-(--daldal-surface-soft) px-4 py-3">
             <dt className="text-muted-foreground">Messages loaded</dt>
-            <dd className="font-semibold text-foreground">{messageCount}</dd>
+            <dd className="shrink-0 font-semibold text-foreground">{messageCount}</dd>
           </div>
-          <div className="flex items-center justify-between gap-4 rounded-xl border border-border bg-(--daldal-surface-soft) px-4 py-3">
+          <div className="flex min-w-0 items-center justify-between gap-4 rounded-xl border border-border bg-(--daldal-surface-soft) px-4 py-3">
             <dt className="shrink-0 text-muted-foreground">Conversation ID</dt>
-            <dd className="truncate font-mono text-xs text-foreground">
+            <dd className="min-w-0 truncate font-mono text-xs text-foreground">
               {chatId}
             </dd>
           </div>

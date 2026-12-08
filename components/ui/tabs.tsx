@@ -57,7 +57,7 @@ function Tabs({
     >
       <div
         data-slot="tabs"
-        className={cn("flex flex-col gap-2", className)}
+        className={cn("flex min-w-0 flex-col gap-2", className)}
         {...props}
       >
         {children}
@@ -72,7 +72,7 @@ function TabsList({ className, ...props }: React.ComponentProps<"div">) {
       data-slot="tabs-list"
       role="tablist"
       className={cn(
-        "inline-flex h-10 w-full items-center justify-center rounded-xl bg-muted p-1 text-muted-foreground",
+        "inline-flex h-10 w-full min-w-0 items-center justify-center rounded-xl bg-muted p-1 text-muted-foreground",
         className,
       )}
       {...props}
@@ -147,7 +147,7 @@ function TabsTrigger({
       }}
       onKeyDown={handleKeyDown}
       className={cn(
-        "inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-[color,background-color,box-shadow] outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 disabled:pointer-events-none disabled:opacity-50",
+        "inline-flex min-w-0 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-[color,background-color,box-shadow] outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 disabled:pointer-events-none disabled:opacity-50",
         isSelected
           ? "bg-background text-foreground shadow-xs"
           : "text-muted-foreground hover:text-foreground",

@@ -17,8 +17,8 @@ export default function ChatsIndexPage() {
   const { setIsSidebarOpen } = useSidebar();
 
   return (
-    <section className="flex h-full min-w-0 flex-1 flex-col bg-(--daldal-surface-soft)">
-      <header className="flex h-16 shrink-0 items-center gap-3 border-b border-border bg-background px-4 lg:hidden">
+    <section className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-(--daldal-surface-soft)">
+      <header className="flex h-19 shrink-0 items-center gap-3 border-b border-border bg-background px-4 sm:px-8 lg:hidden">
         <Button
           type="button"
           aria-label="Open chats menu"
@@ -33,7 +33,7 @@ export default function ChatsIndexPage() {
         <span className="text-sm font-bold tracking-tight">Messages</span>
       </header>
 
-      <div className="flex flex-1 items-center justify-center p-6 sm:p-8">
+      <div className="flex min-h-0 flex-1 items-center justify-center overflow-y-auto p-6 sm:p-8">
         <Card className="w-full max-w-sm text-center shadow-sm">
           <CardHeader className="items-center justify-items-center gap-3 text-center">
             <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-2xs">

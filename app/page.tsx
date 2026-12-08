@@ -23,7 +23,7 @@ const Home = () => {
         className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top,var(--daldal-primary)_0%,transparent_48%)] opacity-35"
       />
 
-      <div className="relative z-10 flex w-full max-w-md flex-col items-center gap-6">
+      <div className="relative z-10 flex w-full min-w-0 max-w-md flex-col items-center gap-6">
         <div className="flex items-center gap-3">
           <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#1f1d20] p-1.5 shadow-sm">
             <Image

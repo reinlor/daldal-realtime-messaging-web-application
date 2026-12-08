@@ -45,7 +45,7 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="w-full max-w-xl">
+    <div className="w-full min-w-0 max-w-xl">
       {/* Page Header */}
       <header className="mb-8">
         <div className="mb-8 flex items-center gap-3">
@@ -80,7 +80,7 @@ export default function LoginPage() {
 
       {/* Authentication Form */}
       <Card className="shadow-sm">
-        <form onSubmit={handleSubmit} className="flex flex-col gap-6">
+        <form onSubmit={handleSubmit} className="flex min-w-0 flex-col gap-6">
           <CardContent className="space-y-5">
             <Input
               label="Email"

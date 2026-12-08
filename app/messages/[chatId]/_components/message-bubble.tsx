@@ -14,17 +14,17 @@
 
 "use client";
 
-import { Check, SmilePlus } from "lucide-react";
+import { Check, Clock, SmilePlus } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
-import { QUICK_REACTIONS, type DBMessage, type QuickReaction, type ReactionGroup } from "./types";
+import { QUICK_REACTIONS, type ChatMessage, type QuickReaction, type ReactionGroup } from "./types";
 
 interface MessageBubbleProps {
-  message: DBMessage;
+  message: ChatMessage;
   index: number;
-  prevMessage?: DBMessage;
-  nextMessage?: DBMessage;
+  prevMessage?: ChatMessage;
+  nextMessage?: ChatMessage;
   currentUserId: string | null;
   reactionGroups: ReactionGroup[];
   pendingReactions: Set<string>;
@@ -46,6 +46,8 @@ export function MessageBubble({
   setActiveReactionPicker,
 }: MessageBubbleProps) {
   const isSent = message.sender_id === currentUserId;
+  const isSending = message.status === "sending";
+  const canReact = Boolean(currentUserId) && !isSending;
   const isNewGroup = !prevMessage || prevMessage.sender_id !== message.sender_id;
   const isEndOfGroup = !nextMessage || nextMessage.sender_id !== message.sender_id;
 
@@ -96,22 +98,23 @@ export function MessageBubble({
     >
       <div
         className={cn(
-          "group/message relative flex max-w-[78%] flex-col sm:max-w-[65%]",
+          "group/message relative flex min-w-0 max-w-[78%] flex-col sm:max-w-[65%]",
           isSent ? "items-end" : "items-start",
         )}
       >
-        <div className="relative">
+        <div className="relative min-w-0 max-w-full">
           <div
             className={cn(
-              "rounded-2xl px-4 py-2.5 text-sm leading-6 break-words whitespace-pre-wrap",
+              "max-w-full rounded-2xl px-4 py-2.5 text-sm leading-6 break-words [overflow-wrap:anywhere] whitespace-pre-wrap transition-opacity duration-200",
               isSent
                 ? "rounded-br-md bg-primary text-primary-foreground shadow-2xs"
                 : "rounded-bl-md border border-border bg-card text-card-foreground shadow-2xs",
+              isSending ? "opacity-70" : null,
             )}
           >
             {message.content}
           </div>
-          {currentUserId ? (
+          {canReact ? (
             <div
               aria-label="Quick reactions"
               className={cn(
@@ -124,7 +127,7 @@ export function MessageBubble({
           ) : null}
         </div>
 
-        {pickerIsOpen && currentUserId ? (
+        {pickerIsOpen && canReact ? (
           <div
             aria-label="Quick reactions"
             className={cn(
@@ -136,10 +139,10 @@ export function MessageBubble({
           </div>
         ) : null}
 
-        {reactionGroups.length > 0 || currentUserId ? (
+        {reactionGroups.length > 0 || canReact ? (
           <div
             className={cn(
-              "mt-1 flex min-h-7 flex-wrap items-center gap-1",
+              "mt-1 flex min-h-7 max-w-full flex-wrap items-center gap-1",
               isSent ? "justify-end" : "justify-start",
             )}
           >
@@ -169,19 +172,21 @@ export function MessageBubble({
                 <span>{group.count}</span>
               </button>
             ))}
-            <button
-              type="button"
-              aria-label={pickerIsOpen ? "Close reaction picker" : "Add a reaction"}
-              aria-expanded={pickerIsOpen}
-              onClick={() =>
-                setActiveReactionPicker((active) =>
-                  active === message.id ? null : message.id,
-                )
-              }
-              className="inline-flex size-7 cursor-pointer items-center justify-center rounded-full border border-border bg-card text-muted-foreground transition hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [@media(hover:hover)]:hidden"
-            >
-              <SmilePlus className="size-3.5" aria-hidden="true" />
-            </button>
+            {canReact ? (
+              <button
+                type="button"
+                aria-label={pickerIsOpen ? "Close reaction picker" : "Add a reaction"}
+                aria-expanded={pickerIsOpen}
+                onClick={() =>
+                  setActiveReactionPicker((active) =>
+                    active === message.id ? null : message.id,
+                  )
+                }
+                className="inline-flex size-7 cursor-pointer items-center justify-center rounded-full border border-border bg-card text-muted-foreground transition hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [@media(hover:hover)]:hidden"
+              >
+                <SmilePlus className="size-3.5" aria-hidden="true" />
+              </button>
+            ) : null}
           </div>
         ) : null}
 
@@ -194,11 +199,18 @@ export function MessageBubble({
           >
             <time>{formattedTime}</time>
             {isSent ? (
-              <span className="inline-flex items-center" title={message.read_at ? "Read" : "Sent"}>
-                <Check className="h-3 w-3" aria-hidden="true" />
-                {message.read_at ? <Check className="-ml-2 h-3 w-3" aria-hidden="true" /> : null}
-                <span className="sr-only">{message.read_at ? "Read" : "Sent"}</span>
-              </span>
+              isSending ? (
+                <span className="inline-flex items-center" title="Sending...">
+                  <Clock className="h-3 w-3 animate-pulse" aria-hidden="true" />
+                  <span className="sr-only">Sending</span>
+                </span>
+              ) : (
+                <span className="inline-flex items-center" title={message.read_at ? "Read" : "Sent"}>
+                  <Check className="h-3 w-3" aria-hidden="true" />
+                  {message.read_at ? <Check className="-ml-2 h-3 w-3" aria-hidden="true" /> : null}
+                  <span className="sr-only">{message.read_at ? "Read" : "Sent"}</span>
+                </span>
+              )
             ) : null}
           </div>
         ) : null}

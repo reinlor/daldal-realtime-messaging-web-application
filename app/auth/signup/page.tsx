@@ -80,11 +80,11 @@ export default function SignupPage() {
   }
 
   return (
-    <div className="w-full max-w-xl">
+    <div className="w-full min-w-0 max-w-xl">
       {/* Navigation & Header Section */}
       <header className="mb-8">
         <nav
-          className="mb-6 flex items-center justify-between gap-4"
+          className="mb-6 flex flex-wrap items-center justify-between gap-4"
           aria-label="Page navigation"
         >
           <Link
@@ -132,7 +132,7 @@ export default function SignupPage() {
 
       {/* Registration Form */}
       <Card className="shadow-sm">
-        <form onSubmit={handleSubmit} className="flex flex-col gap-6">
+        <form onSubmit={handleSubmit} className="flex min-w-0 flex-col gap-6">
           <CardContent className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
               <Input
