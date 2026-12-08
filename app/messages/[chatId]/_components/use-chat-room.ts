@@ -39,6 +39,8 @@ export interface UseChatRoomResult {
   reactionGroupsByMessage: Map<string, ReactionGroup[]>;
   setActiveReactionPicker: (messageId: string | null | ((active: string | null) => string | null)) => void;
   sendMessage: (event: SubmitEvent<HTMLFormElement>) => Promise<void>;
+  retryMessage: (messageId: string) => Promise<void>;
+  dismissFailedMessage: (messageId: string) => void;
   toggleReaction: (messageId: string, emoji: QuickReaction) => Promise<void>;
   handleDraftChange: (value: string) => void;
 }
@@ -184,22 +186,12 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
         (payload) => {
           const newMessage = payload.new as DBMessage;
           setMessages((prev) => {
-            if (prev.some((msg) => msg.id === newMessage.id)) {
-              return prev;
-            }
-
-            // Reconcile if the Realtime INSERT arrives before the insert() response.
-            const optimisticIndex = prev.findIndex(
-              (msg) =>
-                msg.status === "sending" &&
-                msg.sender_id === newMessage.sender_id &&
-                msg.content === newMessage.content,
-            );
-            if (optimisticIndex !== -1) {
+            const matchingIndex = prev.findIndex((msg) => msg.id === newMessage.id);
+            if (matchingIndex !== -1) {
               const next = [...prev];
-              next[optimisticIndex] = {
-                ...newMessage,
-                client_id: prev[optimisticIndex].client_id,
+              next[matchingIndex] = {
+                ...prev[matchingIndex], ...newMessage,
+                client_id: prev[matchingIndex].client_id ?? newMessage.id,
                 status: "sent",
               };
               return next;
@@ -282,10 +274,10 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
     const text = draft.trim();
     if (!text || !currentUserId) return;
 
-    const tempId = `temp-${crypto.randomUUID()}`;
+    const messageId = crypto.randomUUID();
     const optimisticMessage: ChatMessage = {
-      id: tempId,
-      client_id: tempId,
+      id: messageId,
+      client_id: messageId,
       conversation_id: chatId,
       sender_id: currentUserId,
       content: text,
@@ -310,6 +302,7 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
     const { data, error } = await supabase
       .from("messages")
       .insert({
+        id: messageId,
         conversation_id: chatId,
         sender_id: currentUserId,
         content: text,
@@ -319,25 +312,42 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
 
     if (error) {
       console.error("Failed to send message:", error.message);
-      setMessages((prev) => prev.filter((msg) => msg.client_id !== tempId));
-      setDraft((current) => current || text);
+      setMessages((prev) => {
+        const optimistic = prev.find((msg) => msg.id === messageId && msg.status === "sending");
+        if (!optimistic) return prev;
+        if (!draft.trim()) return prev.filter((msg) => msg.id !== messageId);
+        return prev.map((msg) => msg.id === messageId ? { ...msg, status: "failed" } : msg);
+      });
+      setDraft((current) => current.trim() ? current : text);
       setSendError(error.message || "Could not send message.");
     } else if (data) {
       const confirmed = data as DBMessage;
       setMessages((prev) => {
-        const alreadyConfirmed = prev.some((msg) => msg.id === confirmed.id);
-        if (alreadyConfirmed) {
-          return prev.filter((msg) => msg.client_id !== tempId);
-        }
-
         return prev.map((msg) =>
-          msg.client_id === tempId
-            ? { ...confirmed, client_id: tempId, status: "sent" }
+          msg.id === messageId || msg.client_id === messageId
+            ? { ...confirmed, client_id: msg.client_id ?? messageId, status: "sent" }
             : msg,
         );
       });
     }
   };
+
+  const retryMessage = async (messageId: string) => {
+    const failed = messages.find((message) => message.id === messageId && message.status === "failed");
+    if (!failed || !currentUserId) return;
+    setMessages((current) => current.map((message) => message.id === messageId ? { ...message, status: "sending" } : message));
+    const { data, error } = await supabase.from("messages").insert({ id: messageId, conversation_id: chatId, sender_id: currentUserId, content: failed.content }).select("*").single();
+    if (error) {
+      setMessages((current) => current.map((message) => message.id === messageId && message.status === "sending" ? { ...message, status: "failed" } : message));
+      setSendError(error.message || "Could not send message.");
+    } else if (data) {
+      const confirmed = data as DBMessage;
+      setMessages((current) => current.map((message) => message.id === messageId ? { ...confirmed, client_id: message.client_id ?? messageId, status: "sent" } : message));
+      setSendError("");
+    }
+  };
+
+  const dismissFailedMessage = (messageId: string) => setMessages((current) => current.filter((message) => !(message.id === messageId && message.status === "failed")));
 
   const toggleReaction = async (messageId: string, emoji: QuickReaction) => {
     if (!currentUserId) return;
@@ -442,6 +452,8 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
     reactionGroupsByMessage,
     setActiveReactionPicker,
     sendMessage,
+    retryMessage,
+    dismissFailedMessage,
     toggleReaction,
     handleDraftChange,
   };

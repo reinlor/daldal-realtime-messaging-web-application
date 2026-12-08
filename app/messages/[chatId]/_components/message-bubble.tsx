@@ -14,7 +14,8 @@
 
 "use client";
 
-import { Check, Clock, SmilePlus } from "lucide-react";
+import { Check, Clock, SmilePlus, RotateCcw, X } from "lucide-react";
+import { Button } from "@/components/ui/Button";
 
 import { cn } from "@/lib/utils";
 
@@ -31,6 +32,8 @@ interface MessageBubbleProps {
   pickerIsOpen: boolean;
   toggleReaction: (messageId: string, emoji: QuickReaction) => void;
   setActiveReactionPicker: (messageId: string | null | ((active: string | null) => string | null)) => void;
+  retryMessage: (messageId: string) => void;
+  dismissFailedMessage: (messageId: string) => void;
 }
 
 export function MessageBubble({
@@ -44,9 +47,12 @@ export function MessageBubble({
   pickerIsOpen,
   toggleReaction,
   setActiveReactionPicker,
+  retryMessage,
+  dismissFailedMessage,
 }: MessageBubbleProps) {
   const isSent = message.sender_id === currentUserId;
   const isSending = message.status === "sending";
+  const isFailed = message.status === "failed";
   const canReact = Boolean(currentUserId) && !isSending;
   const isNewGroup = !prevMessage || prevMessage.sender_id !== message.sender_id;
   const isEndOfGroup = !nextMessage || nextMessage.sender_id !== message.sender_id;
@@ -126,6 +132,14 @@ export function MessageBubble({
             </div>
           ) : null}
         </div>
+
+        {isFailed ? (
+          <div className="mt-1 flex items-center gap-2 text-xs text-destructive">
+            <span>Message failed to send.</span>
+            <button type="button" className="underline" onClick={() => retryMessage(message.id)}><RotateCcw className="mr-1 inline size-3"/>Retry</button>
+            <button type="button" aria-label="Discard failed message" onClick={() => dismissFailedMessage(message.id)}><X className="size-3"/></button>
+          </div>
+        ) : null}
 
         {pickerIsOpen && canReact ? (
           <div

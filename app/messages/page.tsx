@@ -33,8 +33,8 @@ export default function ChatsIndexPage() {
         <span className="text-sm font-bold tracking-tight">Messages</span>
       </header>
 
-      <div className="flex min-h-0 flex-1 items-center justify-center overflow-y-auto p-6 sm:p-8">
-        <Card className="w-full max-w-sm text-center shadow-sm">
+      <div className="flex min-h-0 flex-1 overflow-y-auto p-6 sm:p-8">
+        <Card className="m-auto w-full max-w-sm text-center shadow-sm">
           <CardHeader className="items-center justify-items-center gap-3 text-center">
             <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-2xs">
               <MessageSquare className="h-6 w-6" aria-hidden="true" />

@@ -23,7 +23,7 @@ export interface DBMessage {
   read_at: string | null;
 }
 
-export type MessageDeliveryStatus = "sending" | "sent";
+export type MessageDeliveryStatus = "sending" | "sent" | "failed";
 
 export interface ChatMessage extends DBMessage {
   status?: MessageDeliveryStatus;
