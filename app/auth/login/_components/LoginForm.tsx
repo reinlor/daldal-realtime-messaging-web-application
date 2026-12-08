@@ -29,19 +29,24 @@ export default function LoginForm() {
     setError("");
     setIsLoading(true);
 
-    const { error: signInError } = await supabase.auth.signInWithPassword({
-      email,
-      password,
-    });
+    try {
+      const { error: signInError } = await supabase.auth.signInWithPassword({
+        email,
+        password,
+      });
 
-    if (signInError) {
-      setError(signInError.message);
+      if (signInError) {
+        setError(signInError.message);
+        setIsLoading(false);
+        return;
+      }
+
+      router.push("/messages");
+      router.refresh();
+    } catch {
+      setError("Log in failed. Try again.");
       setIsLoading(false);
-      return;
     }
-
-    router.push("/messages");
-    router.refresh();
   }
 
   return (
