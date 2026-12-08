@@ -208,14 +208,18 @@ export function MessageBubble({
         if (touchStartXRef.current === null || touchStartYRef.current === null) return;
         const touch = event.changedTouches[0];
         if (!touch || Math.abs(touch.clientX - touchStartXRef.current) < Math.abs(touch.clientY - touchStartYRef.current)) return;
-        setSwipeOffset(Math.max(-76, Math.min(76, touch.clientX - touchStartXRef.current)));
+        const deltaX = touch.clientX - touchStartXRef.current;
+        const isReplyDirection = isSent ? deltaX < 0 : deltaX > 0;
+        setSwipeOffset(isReplyDirection ? Math.max(-76, Math.min(76, deltaX)) : 0);
       }}
       onTouchEnd={(event) => {
         const startX = touchStartXRef.current;
         touchStartXRef.current = null;
         touchStartYRef.current = null;
         const endX = event.changedTouches[0]?.clientX;
-        if (startX !== null && endX !== undefined && Math.abs(endX - startX) >= 64 && canReply) {
+        const deltaX = startX !== null && endX !== undefined ? endX - startX : 0;
+        const isReplyDirection = isSent ? deltaX < 0 : deltaX > 0;
+        if (startX !== null && endX !== undefined && Math.abs(deltaX) >= 64 && isReplyDirection && canReply) {
           onReply(message.id);
           swipeResetTimeoutRef.current = setTimeout(() => setSwipeOffset(0), 180);
         } else {
