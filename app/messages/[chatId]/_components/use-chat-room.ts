@@ -342,13 +342,32 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
     if (!failed || !currentUserId) return;
     setMessages((current) => current.map((message) => message.id === messageId ? { ...message, status: "sending" } : message));
     const { data, error } = await supabase.from("messages").insert({ id: messageId, conversation_id: chatId, sender_id: currentUserId, content: failed.content }).select("*").single();
+
+    const reconcileConfirmed = (confirmed: DBMessage) => {
+      setMessages((current) => current.map((message) =>
+        message.id === messageId || message.client_id === messageId
+          ? { ...confirmed, client_id: message.client_id ?? messageId, status: "sent" }
+          : message,
+      ));
+      setSendError("");
+    };
+
     if (error) {
+      if (error.code === "23505") {
+        const { data: existing } = await supabase
+          .from("messages")
+          .select("*")
+          .eq("id", messageId)
+          .single();
+        if (existing) {
+          reconcileConfirmed(existing as DBMessage);
+          return;
+        }
+      }
       setMessages((current) => current.map((message) => message.id === messageId && message.status === "sending" ? { ...message, status: "failed" } : message));
       setSendError(error.message || "Could not send message.");
     } else if (data) {
-      const confirmed = data as DBMessage;
-      setMessages((current) => current.map((message) => message.id === messageId ? { ...confirmed, client_id: message.client_id ?? messageId, status: "sent" } : message));
-      setSendError("");
+      reconcileConfirmed(data as DBMessage);
     }
   };
 
