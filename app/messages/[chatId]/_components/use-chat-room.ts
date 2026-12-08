@@ -70,6 +70,7 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
   const typingStopRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const typingChannelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
   const pendingReactionKeysRef = useRef(new Set<string>());
+  const editVersionsRef = useRef(new Map<string, number>());
 
   const reactionGroupsByMessage = useMemo(() => {
     const groupsByMessage = new Map<string, Map<string, ReactionGroup>>();
@@ -222,7 +223,22 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
         },
         ({ new: updated }) => {
           const message = updated as DBMessage;
-          setMessages((prev) => prev.map((item) => item.id === message.id ? { ...item, ...message } : item));
+          setMessages((prev) => prev.map((item) => {
+            if (item.id !== message.id) return item;
+
+            const newerDelete = Boolean(message.deleted_at) && (
+              !item.deleted_at || message.deleted_at! > item.deleted_at
+            );
+            const newerEdit = !item.deleted_at && !message.deleted_at && Boolean(message.edited_at) && (
+              !item.edited_at || message.edited_at! > item.edited_at
+            );
+            if (newerDelete || newerEdit) {
+              editVersionsRef.current.set(message.id, (editVersionsRef.current.get(message.id) ?? 0) + 1);
+              return { ...item, ...message };
+            }
+            if (item.deleted_at) return { ...item, read_at: message.read_at };
+            return { ...item, read_at: message.read_at };
+          }));
         },
       )
       .on(
@@ -384,6 +400,8 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
     const nextContent = content.trim();
     if (!currentUserId || !nextContent) return false;
     setMessageActionError("");
+    const editVersion = (editVersionsRef.current.get(messageId) ?? 0) + 1;
+    editVersionsRef.current.set(messageId, editVersion);
     const { error } = await supabase.rpc("edit_message", {
       target_message_id: messageId,
       new_content: nextContent,
@@ -393,9 +411,12 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
       setMessageActionError(error.message || "Could not edit message.");
       return false;
     }
+    if (editVersionsRef.current.get(messageId) !== editVersion) return true;
     setMessages((current) => current.map((message) =>
       message.id === messageId
-        ? { ...message, content: nextContent, edited_at: new Date().toISOString() }
+        ? message.deleted_at
+          ? message
+          : { ...message, content: nextContent, edited_at: new Date().toISOString() }
         : message,
     ));
     return true;
