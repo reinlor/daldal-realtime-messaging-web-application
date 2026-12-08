@@ -47,7 +47,10 @@ export function SidebarProvider({ children }: { children: ReactNode }) {
   const onlineUsersRef = useRef<Set<string>>(new Set());
   const contactIdsRef = useRef<Set<string>>(new Set());
   const presenceCleanupRef = useRef<(() => void) | null>(null);
-  const inFlightFetchRef = useRef<Promise<void> | null>(null);
+  const inFlightRefreshRef = useRef<Promise<void> | null>(null);
+  const pendingRefreshPromiseRef = useRef<Promise<void> | null>(null);
+  const pendingRefreshResolveRef = useRef<(() => void) | null>(null);
+  const pendingRefreshRejectRef = useRef<((reason: unknown) => void) | null>(null);
   const hasPendingRefreshRef = useRef(false);
   const isMountedRef = useRef(false);
   const fetchConversationsRef = useRef<(() => Promise<void>) | null>(null);
@@ -59,9 +62,15 @@ export function SidebarProvider({ children }: { children: ReactNode }) {
 
   // Helper function to fetch and format active user conversations
   const fetchConversations = useCallback((): Promise<void> => {
-    if (inFlightFetchRef.current) {
+    if (inFlightRefreshRef.current) {
       hasPendingRefreshRef.current = true;
-      return inFlightFetchRef.current;
+      if (!pendingRefreshPromiseRef.current) {
+        pendingRefreshPromiseRef.current = new Promise<void>((resolve, reject) => {
+          pendingRefreshResolveRef.current = resolve;
+          pendingRefreshRejectRef.current = reject;
+        });
+      }
+      return pendingRefreshPromiseRef.current;
     }
 
     const runFetch = async () => {
@@ -185,18 +194,32 @@ export function SidebarProvider({ children }: { children: ReactNode }) {
     };
 
     const activeFetch = runFetch().finally(async () => {
-      if (inFlightFetchRef.current !== activeFetch) return;
-      inFlightFetchRef.current = null;
+      if (inFlightRefreshRef.current !== activeFetch) return;
+      inFlightRefreshRef.current = null;
       if (!isMountedRef.current) {
         hasPendingRefreshRef.current = false;
+        pendingRefreshResolveRef.current?.();
+        pendingRefreshPromiseRef.current = null;
+        pendingRefreshResolveRef.current = null;
+        pendingRefreshRejectRef.current = null;
         return;
       }
       if (hasPendingRefreshRef.current) {
         hasPendingRefreshRef.current = false;
-        await fetchConversationsRef.current?.();
+        const resolvePending = pendingRefreshResolveRef.current;
+        const rejectPending = pendingRefreshRejectRef.current;
+        pendingRefreshPromiseRef.current = null;
+        pendingRefreshResolveRef.current = null;
+        pendingRefreshRejectRef.current = null;
+        const trailingFetch = fetchConversationsRef.current?.();
+        if (trailingFetch) {
+          void trailingFetch.then(resolvePending, rejectPending);
+        } else {
+          resolvePending?.();
+        }
       }
     });
-    inFlightFetchRef.current = activeFetch;
+    inFlightRefreshRef.current = activeFetch;
     return activeFetch;
   }, [supabase]);
 
@@ -341,6 +364,10 @@ export function SidebarProvider({ children }: { children: ReactNode }) {
       isMounted = false;
       isMountedRef.current = false;
       hasPendingRefreshRef.current = false;
+      pendingRefreshResolveRef.current?.();
+      pendingRefreshPromiseRef.current = null;
+      pendingRefreshResolveRef.current = null;
+      pendingRefreshRejectRef.current = null;
       supabase.removeChannel(channel);
       presenceCleanupRef.current?.();
       presenceCleanupRef.current = null;
