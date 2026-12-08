@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { SubmitEvent, useState } from "react";
+import { SubmitEvent, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertCircle, Eye, EyeOff } from "lucide-react";
 
@@ -20,6 +20,7 @@ export default function LoginForm() {
   const [supabase] = useState(() => createClient());
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const credentialsRef = useRef({ email: "", password: "" });
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
@@ -28,6 +29,11 @@ export default function LoginForm() {
     event.preventDefault();
     setError("");
     setIsLoading(true);
+    const submittedCredentials = credentialsRef.current;
+
+    const credentialsUnchanged = () =>
+      credentialsRef.current.email === submittedCredentials.email &&
+      credentialsRef.current.password === submittedCredentials.password;
 
     try {
       const { error: signInError } = await supabase.auth.signInWithPassword({
@@ -36,7 +42,7 @@ export default function LoginForm() {
       });
 
       if (signInError) {
-        setError(signInError.message);
+        if (credentialsUnchanged()) setError(signInError.message);
         setIsLoading(false);
         return;
       }
@@ -44,7 +50,7 @@ export default function LoginForm() {
       router.push("/messages");
       router.refresh();
     } catch {
-      setError("Log in failed. Try again.");
+      if (credentialsUnchanged()) setError("Log in failed. Try again.");
       setIsLoading(false);
     }
   }
@@ -95,7 +101,12 @@ export default function LoginForm() {
               placeholder="Email"
               className="h-12"
               value={email}
-              onChange={(event) => setEmail(event.target.value)}
+              onChange={(event) => {
+                const value = event.target.value;
+                credentialsRef.current.email = value;
+                setEmail(value);
+                setError("");
+              }}
               required
             />
 
@@ -107,7 +118,12 @@ export default function LoginForm() {
               placeholder="••••••••"
               className="h-12"
               value={password}
-              onChange={(event) => setPassword(event.target.value)}
+              onChange={(event) => {
+                const value = event.target.value;
+                credentialsRef.current.password = value;
+                setPassword(value);
+                setError("");
+              }}
               endAdornment={
                 <button
                   type="button"
