@@ -47,6 +47,13 @@ export function SidebarProvider({ children }: { children: ReactNode }) {
   const onlineUsersRef = useRef<Set<string>>(new Set());
   const contactIdsRef = useRef<Set<string>>(new Set());
   const presenceCleanupRef = useRef<(() => void) | null>(null);
+  const inFlightRefreshRef = useRef<Promise<void> | null>(null);
+  const pendingRefreshPromiseRef = useRef<Promise<void> | null>(null);
+  const pendingRefreshResolveRef = useRef<(() => void) | null>(null);
+  const pendingRefreshRejectRef = useRef<((reason: unknown) => void) | null>(null);
+  const hasPendingRefreshRef = useRef(false);
+  const isMountedRef = useRef(false);
+  const fetchConversationsRef = useRef<(() => Promise<void>) | null>(null);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [chats, setChats] = useState<FormattedChat[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -54,10 +61,23 @@ export function SidebarProvider({ children }: { children: ReactNode }) {
   const toggleSidebar = () => setIsSidebarOpen((prev) => !prev);
 
   // Helper function to fetch and format active user conversations
-  const fetchConversations = useCallback(async () => {
+  const fetchConversations = useCallback((): Promise<void> => {
+    if (inFlightRefreshRef.current) {
+      hasPendingRefreshRef.current = true;
+      if (!pendingRefreshPromiseRef.current) {
+        pendingRefreshPromiseRef.current = new Promise<void>((resolve, reject) => {
+          pendingRefreshResolveRef.current = resolve;
+          pendingRefreshRejectRef.current = reject;
+        });
+      }
+      return pendingRefreshPromiseRef.current;
+    }
+
+    const runFetch = async () => {
     const {
       data: { user },
     } = await supabase.auth.getUser();
+    if (!isMountedRef.current) return;
 
     if (!user) {
       contactIdsRef.current = new Set();
@@ -71,6 +91,7 @@ export function SidebarProvider({ children }: { children: ReactNode }) {
       .from("conversation_members")
       .select("conversation_id")
       .eq("user_id", user.id);
+    if (!isMountedRef.current) return;
 
     if (memberError || !memberRows || memberRows.length === 0) {
       contactIdsRef.current = new Set();
@@ -107,6 +128,7 @@ export function SidebarProvider({ children }: { children: ReactNode }) {
     `)
       .in("id", conversationIds)
       .order("created_at", { referencedTable: "messages", ascending: false });
+    if (!isMountedRef.current) return;
 
     if (convError || !conversationsData) {
       console.error("Error fetching conversations:", convError?.message);
@@ -169,11 +191,49 @@ export function SidebarProvider({ children }: { children: ReactNode }) {
     );
     setChats(formattedChats);
     setIsLoading(false);
+    };
+
+    const activeFetch = runFetch().finally(async () => {
+      if (inFlightRefreshRef.current !== activeFetch) return;
+      inFlightRefreshRef.current = null;
+      if (!isMountedRef.current) {
+        hasPendingRefreshRef.current = false;
+        pendingRefreshResolveRef.current?.();
+        pendingRefreshPromiseRef.current = null;
+        pendingRefreshResolveRef.current = null;
+        pendingRefreshRejectRef.current = null;
+        return;
+      }
+      if (hasPendingRefreshRef.current) {
+        hasPendingRefreshRef.current = false;
+        const resolvePending = pendingRefreshResolveRef.current;
+        const rejectPending = pendingRefreshRejectRef.current;
+        pendingRefreshPromiseRef.current = null;
+        pendingRefreshResolveRef.current = null;
+        pendingRefreshRejectRef.current = null;
+        const trailingFetch = fetchConversationsRef.current?.();
+        if (trailingFetch) {
+          void trailingFetch.then(resolvePending, rejectPending);
+        } else {
+          resolvePending?.();
+        }
+      }
+    });
+    inFlightRefreshRef.current = activeFetch;
+    return activeFetch;
   }, [supabase]);
+
+  useEffect(() => {
+    fetchConversationsRef.current = fetchConversations;
+    return () => {
+      fetchConversationsRef.current = null;
+    };
+  }, [fetchConversations]);
 
   // Initial Fetch & Realtime Updates for Sidebar
   useEffect(() => {
     let isMounted = true;
+    isMountedRef.current = true;
     let presenceChannel: ReturnType<typeof supabase.channel> | null = null;
     let hasReceivedInitialPresence = false;
     let previousOnlineUsers = new Set<string>();
@@ -291,10 +351,23 @@ export function SidebarProvider({ children }: { children: ReactNode }) {
           if (isMounted) fetchConversations();
         },
       )
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "messages" },
+        () => {
+          if (isMounted) fetchConversations();
+        },
+      )
       .subscribe();
 
     return () => {
       isMounted = false;
+      isMountedRef.current = false;
+      hasPendingRefreshRef.current = false;
+      pendingRefreshResolveRef.current?.();
+      pendingRefreshPromiseRef.current = null;
+      pendingRefreshResolveRef.current = null;
+      pendingRefreshRejectRef.current = null;
       supabase.removeChannel(channel);
       presenceCleanupRef.current?.();
       presenceCleanupRef.current = null;

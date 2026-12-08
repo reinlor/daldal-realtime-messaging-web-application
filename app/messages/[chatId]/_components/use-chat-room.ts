@@ -14,7 +14,7 @@
 
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type SubmitEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type SubmitEvent } from "react";
 
 import { createClient } from "@/lib/supabase/client";
 
@@ -32,6 +32,7 @@ export interface UseChatRoomResult {
   isLoading: boolean;
   sendError: string;
   reactionError: string;
+  messageActionError: string;
   pendingReactions: Set<string>;
   activeReactionPicker: string | null;
   isOtherTyping: boolean;
@@ -41,6 +42,8 @@ export interface UseChatRoomResult {
   sendMessage: (event: SubmitEvent<HTMLFormElement>) => Promise<void>;
   retryMessage: (messageId: string) => Promise<void>;
   dismissFailedMessage: (messageId: string) => void;
+  editMessage: (messageId: string, content: string) => Promise<boolean>;
+  deleteMessage: (messageId: string) => Promise<boolean>;
   toggleReaction: (messageId: string, emoji: QuickReaction) => Promise<void>;
   handleDraftChange: (value: string) => void;
 }
@@ -52,9 +55,12 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
   const [draft, setDraft] = useState("");
   const draftRef = useRef("");
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  const currentUserIdRef = useRef<string | null>(null);
+  const messagesRef = useRef<ChatMessage[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [sendError, setSendError] = useState("");
   const [reactionError, setReactionError] = useState("");
+  const [messageActionError, setMessageActionError] = useState("");
   const [pendingReactions, setPendingReactions] = useState<Set<string>>(
     () => new Set(),
   );
@@ -66,6 +72,63 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
   const typingStopRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const typingChannelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
   const pendingReactionKeysRef = useRef(new Set<string>());
+  const editVersionsRef = useRef(new Map<string, number>());
+  const markReadInFlightRef = useRef(false);
+  const markReadPendingRef = useRef(false);
+  const markUnreadMessagesReadRef = useRef<() => Promise<void>>(async () => {});
+
+  const markUnreadMessagesRead = useCallback(async (): Promise<void> => {
+    const userId = currentUserIdRef.current;
+    if (!userId || !messagesRef.current.some((message) => message.sender_id !== userId && !message.read_at)) return;
+    if (markReadInFlightRef.current) {
+      markReadPendingRef.current = true;
+      return;
+    }
+
+    markReadInFlightRef.current = true;
+    const { error } = await supabase.rpc("mark_conversation_messages_read", {
+      target_conversation_id: chatId,
+    });
+    if (error) {
+      console.error("Failed to mark conversation messages read:", error.message);
+    } else {
+      const readAt = new Date().toISOString();
+      setMessages((current) => current.map((message) =>
+        message.sender_id !== userId && !message.read_at
+          ? { ...message, read_at: readAt }
+          : message,
+      ));
+    }
+    markReadInFlightRef.current = false;
+    if (markReadPendingRef.current) {
+      markReadPendingRef.current = false;
+      void markUnreadMessagesReadRef.current();
+    }
+  }, [chatId, supabase]);
+
+  useEffect(() => {
+    markUnreadMessagesReadRef.current = markUnreadMessagesRead;
+  }, [markUnreadMessagesRead]);
+
+  useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
+
+  useEffect(() => {
+    if (currentUserId) void markUnreadMessagesRead();
+  }, [currentUserId, markUnreadMessagesRead]);
+
+  useEffect(() => {
+    const checkUnread = () => {
+      if (document.visibilityState === "visible") void markUnreadMessagesRead();
+    };
+    document.addEventListener("visibilitychange", checkUnread);
+    window.addEventListener("focus", checkUnread);
+    return () => {
+      document.removeEventListener("visibilitychange", checkUnread);
+      window.removeEventListener("focus", checkUnread);
+    };
+  }, [markUnreadMessagesRead]);
 
   const reactionGroupsByMessage = useMemo(() => {
     const groupsByMessage = new Map<string, Map<string, ReactionGroup>>();
@@ -104,13 +167,17 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
       setIsLoading(true);
       setSendError("");
       setReactionError("");
+      setMessageActionError("");
       setReactions([]);
       setActiveReactionPicker(null);
 
       const {
         data: { user },
       } = await supabase.auth.getUser();
-      if (isMounted && user) setCurrentUserId(user.id);
+      if (isMounted && user) {
+        currentUserIdRef.current = user.id;
+        setCurrentUserId(user.id);
+      }
 
       const [messageResult, reactionResult] = await Promise.all([
         supabase
@@ -130,19 +197,11 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
       if (error) {
         console.error("Failed to fetch messages:", error.message);
       } else {
-        setMessages((data || []) as DBMessage[]);
+        const loadedMessages = (data || []) as DBMessage[];
+        messagesRef.current = loadedMessages;
+        setMessages(loadedMessages);
         if (user) {
-          const { error: readError } = await supabase.rpc("mark_conversation_messages_read", {
-            target_conversation_id: chatId,
-          });
-          if (!readError) {
-            const readAt = new Date().toISOString();
-            setMessages((current) => current.map((message) =>
-              message.sender_id !== user.id && !message.read_at
-                ? { ...message, read_at: readAt }
-                : message,
-            ));
-          }
+          await markUnreadMessagesRead();
         }
       }
 
@@ -161,20 +220,20 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
     return () => {
       isMounted = false;
     };
-  }, [chatId, supabase]);
+  }, [chatId, markUnreadMessagesRead, supabase]);
 
   // Typing uses ephemeral broadcast events, while read receipts are persisted.
   useEffect(() => {
     const typingChannel = supabase
       .channel(`room:${chatId}`)
       .on("broadcast", { event: "typing" }, ({ payload }) => {
-        if (payload?.userId === currentUserId) return;
+        if (payload?.userId === currentUserIdRef.current) return;
         setIsOtherTyping(true);
         if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
         typingTimeoutRef.current = setTimeout(() => setIsOtherTyping(false), 2500);
       })
       .on("broadcast", { event: "typing_stop" }, ({ payload }) => {
-        if (payload?.userId !== currentUserId) setIsOtherTyping(false);
+        if (payload?.userId !== currentUserIdRef.current) setIsOtherTyping(false);
       })
       .on(
         "postgres_changes",
@@ -186,6 +245,11 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
         },
         (payload) => {
           const newMessage = payload.new as DBMessage;
+          const existing = messagesRef.current;
+          const index = existing.findIndex((msg) => msg.id === newMessage.id);
+          messagesRef.current = index === -1
+            ? [...existing, newMessage]
+            : existing.map((msg) => msg.id === newMessage.id ? { ...msg, ...newMessage } : msg);
           setMessages((prev) => {
             const matchingIndex = prev.findIndex((msg) => msg.id === newMessage.id);
             if (matchingIndex !== -1) {
@@ -200,10 +264,8 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
 
             return [...prev, newMessage];
           });
-          if (newMessage.sender_id !== currentUserId) {
-            void supabase.rpc("mark_conversation_messages_read", {
-              target_conversation_id: chatId,
-            });
+          if (newMessage.sender_id !== currentUserIdRef.current && document.visibilityState === "visible") {
+            void markUnreadMessagesRead();
           }
         },
       )
@@ -217,7 +279,21 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
         },
         ({ new: updated }) => {
           const message = updated as DBMessage;
-          setMessages((prev) => prev.map((item) => item.id === message.id ? { ...item, read_at: message.read_at } : item));
+          setMessages((prev) => prev.map((item) => {
+            if (item.id !== message.id) return item;
+
+            const newerDelete = Boolean(message.deleted_at) && (
+              !item.deleted_at || message.deleted_at! > item.deleted_at
+            );
+            const newerEdit = !item.deleted_at && !message.deleted_at &&
+              (message.revision ?? 0) > (item.revision ?? 0);
+            const readAt = item.read_at ?? message.read_at;
+            if (newerDelete || newerEdit) {
+              editVersionsRef.current.set(message.id, (editVersionsRef.current.get(message.id) ?? 0) + 1);
+              return { ...item, ...message, read_at: readAt };
+            }
+            return { ...item, read_at: readAt };
+          }));
         },
       )
       .on(
@@ -268,7 +344,7 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
       typingChannelRef.current = null;
       supabase.removeChannel(typingChannel);
     };
-  }, [chatId, currentUserId, supabase]);
+  }, [chatId, markUnreadMessagesRead, supabase]);
 
   const sendMessage = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -284,6 +360,9 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
       content: text,
       created_at: new Date().toISOString(),
       read_at: null,
+      edited_at: null,
+      deleted_at: null,
+      revision: 0,
       status: "sending",
     };
 
@@ -372,6 +451,55 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
   };
 
   const dismissFailedMessage = (messageId: string) => setMessages((current) => current.filter((message) => !(message.id === messageId && message.status === "failed")));
+
+  const editMessage = async (messageId: string, content: string) => {
+    const nextContent = content.trim();
+    if (!currentUserId || !nextContent) return false;
+    setMessageActionError("");
+    const editVersion = (editVersionsRef.current.get(messageId) ?? 0) + 1;
+    editVersionsRef.current.set(messageId, editVersion);
+    const { data, error } = await supabase.rpc("edit_message", {
+      target_message_id: messageId,
+      new_content: nextContent,
+    });
+    if (error) {
+      console.error("Failed to edit message:", error.message);
+      setMessageActionError(error.message || "Could not edit message.");
+      return false;
+    }
+    if (editVersionsRef.current.get(messageId) !== editVersion) return true;
+    const returnedMessage = data as DBMessage | null;
+    setMessages((current) => current.map((message) =>
+      message.id === messageId
+        ? message.deleted_at || (returnedMessage && message.revision >= returnedMessage.revision)
+          ? message
+          : returnedMessage
+            ? { ...message, ...returnedMessage }
+            : { ...message, content: nextContent, edited_at: new Date().toISOString(), revision: message.revision + 1 }
+        : message,
+    ));
+    return true;
+  };
+
+  const deleteMessage = async (messageId: string) => {
+    if (!currentUserId) return false;
+    setMessageActionError("");
+    const { error } = await supabase.rpc("delete_message_for_everyone", {
+      target_message_id: messageId,
+    });
+    if (error) {
+      console.error("Failed to delete message:", error.message);
+      setMessageActionError(error.message || "Could not delete message.");
+      return false;
+    }
+    setMessages((current) => current.map((message) =>
+      message.id === messageId
+        ? { ...message, content: "This message was deleted", deleted_at: new Date().toISOString() }
+        : message,
+    ));
+    setReactions((current) => current.filter((reaction) => reaction.message_id !== messageId));
+    return true;
+  };
 
   const toggleReaction = async (messageId: string, emoji: QuickReaction) => {
     if (!currentUserId) return;
@@ -470,6 +598,7 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
     isLoading,
     sendError,
     reactionError,
+    messageActionError,
     pendingReactions,
     activeReactionPicker,
     isOtherTyping,
@@ -479,6 +608,8 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
     sendMessage,
     retryMessage,
     dismissFailedMessage,
+    editMessage,
+    deleteMessage,
     toggleReaction,
     handleDraftChange,
   };

@@ -21,6 +21,9 @@ export interface DBMessage {
   content: string;
   created_at: string;
   read_at: string | null;
+  edited_at: string | null;
+  deleted_at: string | null;
+  revision: number;
 }
 
 export type MessageDeliveryStatus = "sending" | "sent" | "failed";
