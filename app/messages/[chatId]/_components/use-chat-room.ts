@@ -285,9 +285,8 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
             const newerDelete = Boolean(message.deleted_at) && (
               !item.deleted_at || message.deleted_at! > item.deleted_at
             );
-            const newerEdit = !item.deleted_at && !message.deleted_at && Boolean(message.edited_at) && (
-              !item.edited_at || message.edited_at! > item.edited_at
-            );
+            const newerEdit = !item.deleted_at && !message.deleted_at &&
+              (message.revision ?? 0) > (item.revision ?? 0);
             const readAt = item.read_at ?? message.read_at;
             if (newerDelete || newerEdit) {
               editVersionsRef.current.set(message.id, (editVersionsRef.current.get(message.id) ?? 0) + 1);
@@ -363,6 +362,7 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
       read_at: null,
       edited_at: null,
       deleted_at: null,
+      revision: 0,
       status: "sending",
     };
 
@@ -458,7 +458,7 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
     setMessageActionError("");
     const editVersion = (editVersionsRef.current.get(messageId) ?? 0) + 1;
     editVersionsRef.current.set(messageId, editVersion);
-    const { error } = await supabase.rpc("edit_message", {
+    const { data, error } = await supabase.rpc("edit_message", {
       target_message_id: messageId,
       new_content: nextContent,
     });
@@ -468,11 +468,14 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
       return false;
     }
     if (editVersionsRef.current.get(messageId) !== editVersion) return true;
+    const returnedMessage = data as DBMessage | null;
     setMessages((current) => current.map((message) =>
       message.id === messageId
-        ? message.deleted_at
+        ? message.deleted_at || (returnedMessage && message.revision >= returnedMessage.revision)
           ? message
-          : { ...message, content: nextContent, edited_at: new Date().toISOString() }
+          : returnedMessage
+            ? { ...message, ...returnedMessage }
+            : { ...message, content: nextContent, edited_at: new Date().toISOString(), revision: message.revision + 1 }
         : message,
     ));
     return true;
