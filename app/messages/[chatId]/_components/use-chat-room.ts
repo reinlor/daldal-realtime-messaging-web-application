@@ -28,6 +28,8 @@ import type {
 
 export interface UseChatRoomResult {
   messages: ChatMessage[];
+  messagesById: Map<string, ChatMessage>;
+  replyToMessageId: string | null;
   currentUserId: string | null;
   isLoading: boolean;
   sendError: string;
@@ -42,6 +44,7 @@ export interface UseChatRoomResult {
   sendMessage: (event: SubmitEvent<HTMLFormElement>) => Promise<void>;
   retryMessage: (messageId: string) => Promise<void>;
   dismissFailedMessage: (messageId: string) => void;
+  setReplyToMessageId: (messageId: string | null) => void;
   editMessage: (messageId: string, content: string) => Promise<boolean>;
   deleteMessage: (messageId: string) => Promise<boolean>;
   toggleReaction: (messageId: string, emoji: QuickReaction) => Promise<void>;
@@ -51,6 +54,12 @@ export interface UseChatRoomResult {
 export function useChatRoom(chatId: string): UseChatRoomResult {
   const [supabase] = useState(() => createClient());
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [replyToMessageId, setReplyToMessageIdState] = useState<string | null>(null);
+  const replySelectionVersionRef = useRef(0);
+  const setReplyToMessageId = useCallback((messageId: string | null) => {
+    replySelectionVersionRef.current += 1;
+    setReplyToMessageIdState(messageId);
+  }, []);
   const [reactions, setReactions] = useState<DBReaction[]>([]);
   const [draft, setDraft] = useState("");
   const draftRef = useRef("");
@@ -76,6 +85,11 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
   const markReadInFlightRef = useRef(false);
   const markReadPendingRef = useRef(false);
   const markUnreadMessagesReadRef = useRef<() => Promise<void>>(async () => {});
+
+  const messagesById = useMemo(
+    () => new Map<string, ChatMessage>(messages.map((message) => [message.id, message] as const)),
+    [messages],
+  );
 
   const markUnreadMessagesRead = useCallback(async (): Promise<void> => {
     const userId = currentUserIdRef.current;
@@ -351,6 +365,9 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
     const text = draft.trim();
     if (!text || !currentUserId) return;
 
+    const capturedReplyToMessageId = replyToMessageId;
+    setReplyToMessageId(null);
+    const capturedReplyVersion = replySelectionVersionRef.current;
     const messageId = crypto.randomUUID();
     const optimisticMessage: ChatMessage = {
       id: messageId,
@@ -363,6 +380,7 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
       edited_at: null,
       deleted_at: null,
       revision: 0,
+      reply_to_message_id: capturedReplyToMessageId,
       status: "sending",
     };
 
@@ -387,21 +405,25 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
         conversation_id: chatId,
         sender_id: currentUserId,
         content: text,
+        ...(capturedReplyToMessageId !== null ? { reply_to_message_id: capturedReplyToMessageId } : {}),
       })
       .select("*")
       .single();
 
     if (error) {
       console.error("Failed to send message:", error.message);
-      setMessages((prev) => {
-        const optimistic = prev.find((msg) => msg.id === messageId && msg.status === "sending");
-        if (!optimistic) return prev;
-        if (!draftRef.current.trim()) return prev.filter((msg) => !(msg.id === messageId && msg.status === "sending"));
-        return prev.map((msg) => msg.id === messageId ? { ...msg, status: "failed" } : msg);
-      });
-      if (!draftRef.current.trim()) {
+      const canRestoreComposer = !draftRef.current.trim() &&
+        replySelectionVersionRef.current === capturedReplyVersion;
+      setMessages((prev) => canRestoreComposer
+        ? prev.filter((msg) => !(msg.id === messageId && msg.status === "sending"))
+        : prev.map((msg) => msg.id === messageId && msg.status === "sending"
+          ? { ...msg, status: "failed" }
+          : msg),
+      );
+      if (canRestoreComposer) {
         setDraft(text);
         draftRef.current = text;
+        setReplyToMessageId(capturedReplyToMessageId);
       }
       setSendError(error.message || "Could not send message.");
     } else if (data) {
@@ -420,7 +442,13 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
     const failed = messages.find((message) => message.id === messageId && message.status === "failed");
     if (!failed || !currentUserId) return;
     setMessages((current) => current.map((message) => message.id === messageId ? { ...message, status: "sending" } : message));
-    const { data, error } = await supabase.from("messages").insert({ id: messageId, conversation_id: chatId, sender_id: currentUserId, content: failed.content }).select("*").single();
+    const { data, error } = await supabase.from("messages").insert({
+      id: messageId,
+      conversation_id: chatId,
+      sender_id: currentUserId,
+      content: failed.content,
+      ...(failed.reply_to_message_id !== null ? { reply_to_message_id: failed.reply_to_message_id } : {}),
+    }).select("*").single();
 
     const reconcileConfirmed = (confirmed: DBMessage) => {
       setMessages((current) => current.map((message) =>
@@ -594,6 +622,8 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
 
   return {
     messages,
+    messagesById,
+    replyToMessageId,
     currentUserId,
     isLoading,
     sendError,
@@ -608,6 +638,7 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
     sendMessage,
     retryMessage,
     dismissFailedMessage,
+    setReplyToMessageId,
     editMessage,
     deleteMessage,
     toggleReaction,
