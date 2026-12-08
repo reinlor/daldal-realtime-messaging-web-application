@@ -15,7 +15,7 @@
 "use client";
 
 import { Check, Clock, SmilePlus, RotateCcw, X, Pencil, Trash2, Save, TriangleAlert } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 
 import { cn } from "@/lib/utils";
@@ -63,6 +63,9 @@ export function MessageBubble({
   const [isDeleteConfirmationOpen, setIsDeleteConfirmationOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [now, setNow] = useState(Date.now());
+  const isDeletingRef = useRef(false);
+  const deleteTriggerRef = useRef<HTMLElement | null>(null);
+  const deleteDialogRef = useRef<HTMLDivElement>(null);
   const deleteDialogTitleId = useId();
   const deleteDialogDescriptionId = useId();
   const isSent = message.sender_id === currentUserId;
@@ -86,7 +89,7 @@ export function MessageBubble({
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !isDeleting) {
+      if (event.key === "Escape" && !isDeletingRef.current) {
         setIsDeleteConfirmationOpen(false);
       }
     };
@@ -94,15 +97,29 @@ export function MessageBubble({
     return () => {
       document.body.style.overflow = previousOverflow;
       window.removeEventListener("keydown", handleKeyDown);
+      window.requestAnimationFrame(() => {
+        if (deleteDialogRef.current?.isConnected) return;
+        const trigger = deleteTriggerRef.current;
+        if (trigger?.isConnected) {
+          trigger.focus();
+          return;
+        }
+        document.getElementById("message-draft")?.focus();
+      });
     };
-  }, [isDeleteConfirmationOpen, isDeleting]);
+  }, [isDeleteConfirmationOpen]);
 
   const confirmDelete = async () => {
     if (isDeleting || !canManage) return;
+    isDeletingRef.current = true;
     setIsDeleting(true);
-    const deleted = await deleteMessage(message.id);
-    setIsDeleting(false);
-    if (deleted) setIsDeleteConfirmationOpen(false);
+    try {
+      const deleted = await deleteMessage(message.id);
+      if (deleted) setIsDeleteConfirmationOpen(false);
+    } finally {
+      isDeletingRef.current = false;
+      setIsDeleting(false);
+    }
   };
 
   const quickReactionButtons = (
@@ -228,7 +245,7 @@ export function MessageBubble({
             <button type="button" aria-label="Edit message" title="Edit message" onClick={() => { setEditText(message.content); setIsEditing(true); }} className="inline-flex h-7 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
               <Pencil className="size-3" aria-hidden="true" /> Edit
             </button>
-            <button type="button" aria-label="Delete message for everyone" title="Delete for everyone" onClick={() => setIsDeleteConfirmationOpen(true)} className="inline-flex h-7 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground hover:bg-destructive/10 hover:text-destructive focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
+            <button type="button" aria-label="Delete message for everyone" title="Delete for everyone" onClick={(event) => { deleteTriggerRef.current = event.currentTarget; setIsDeleteConfirmationOpen(true); }} className="inline-flex h-7 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground hover:bg-destructive/10 hover:text-destructive focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
               <Trash2 className="size-3" aria-hidden="true" /> Delete
             </button>
           </div>
@@ -334,6 +351,7 @@ export function MessageBubble({
             className="absolute inset-0 cursor-default"
           />
           <div
+            ref={deleteDialogRef}
             role="alertdialog"
             aria-modal="true"
             aria-labelledby={deleteDialogTitleId}
