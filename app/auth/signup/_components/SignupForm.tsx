@@ -35,6 +35,11 @@ export default function SignupForm() {
   // Field Update Helper
   function updateField(field: keyof typeof form, value: string) {
     setForm((current) => ({ ...current, [field]: value }));
+    if (field === "password" || field === "confirmPassword") {
+      setError((currentError) =>
+        currentError === "Passwords do not match." ? "" : currentError,
+      );
+    }
   }
 
   // Supabase Signup Handler
