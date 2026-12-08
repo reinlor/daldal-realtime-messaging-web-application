@@ -50,6 +50,7 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [reactions, setReactions] = useState<DBReaction[]>([]);
   const [draft, setDraft] = useState("");
+  const draftRef = useRef("");
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [sendError, setSendError] = useState("");
@@ -288,6 +289,7 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
 
     setSendError("");
     setDraft("");
+    draftRef.current = "";
     setMessages((prev) => [...prev, optimisticMessage]);
 
     if (typingStopRef.current) clearTimeout(typingStopRef.current);
@@ -315,10 +317,13 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
       setMessages((prev) => {
         const optimistic = prev.find((msg) => msg.id === messageId && msg.status === "sending");
         if (!optimistic) return prev;
-        if (!draft.trim()) return prev.filter((msg) => msg.id !== messageId);
+        if (!draftRef.current.trim()) return prev.filter((msg) => !(msg.id === messageId && msg.status === "sending"));
         return prev.map((msg) => msg.id === messageId ? { ...msg, status: "failed" } : msg);
       });
-      setDraft((current) => current.trim() ? current : text);
+      if (!draftRef.current.trim()) {
+        setDraft(text);
+        draftRef.current = text;
+      }
       setSendError(error.message || "Could not send message.");
     } else if (data) {
       const confirmed = data as DBMessage;
@@ -425,6 +430,7 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
 
   const handleDraftChange = (value: string) => {
     setDraft(value);
+    draftRef.current = value;
     const channel = typingChannelRef.current;
     if (!channel || !currentUserId) return;
 
