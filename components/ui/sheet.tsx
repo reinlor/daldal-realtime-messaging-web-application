@@ -89,7 +89,7 @@ function SheetContent({
         aria-labelledby={titleId}
         aria-describedby={descriptionId}
         className={cn(
-          "relative z-10 flex h-full w-full max-w-sm flex-col bg-background p-6 text-foreground shadow-xl transition-transform duration-200",
+          "relative z-10 flex h-full max-h-dvh w-full max-w-sm flex-col overflow-y-auto bg-background p-6 text-foreground shadow-xl transition-transform duration-200",
           side === "right"
             ? "ml-auto border-l border-border"
             : "mr-auto border-r border-border",
@@ -118,7 +118,7 @@ function SheetHeader({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="sheet-header"
-      className={cn("flex flex-col gap-1.5 pr-8", className)}
+      className={cn("flex min-w-0 flex-col gap-1.5 pr-8", className)}
       {...props}
     />
   );
@@ -140,7 +140,7 @@ function SheetTitle({ className, ...props }: React.ComponentProps<"h2">) {
     <h2
       id={titleId}
       data-slot="sheet-title"
-      className={cn("text-base font-semibold tracking-tight text-foreground", className)}
+      className={cn("min-w-0 text-base font-semibold tracking-tight text-foreground", className)}
       {...props}
     />
   );
@@ -152,7 +152,7 @@ function SheetDescription({ className, ...props }: React.ComponentProps<"p">) {
     <p
       id={descriptionId}
       data-slot="sheet-description"
-      className={cn("text-sm text-muted-foreground", className)}
+      className={cn("min-w-0 text-sm text-muted-foreground", className)}
       {...props}
     />
   );

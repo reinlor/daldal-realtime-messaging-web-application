@@ -48,7 +48,7 @@ export default function ChatRoomPage({ params }: ChatPageProps) {
   }, [chat.messages]);
 
   return (
-    <section className="flex h-full min-w-0 flex-1 flex-col bg-background">
+    <section className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-background">
       <ChatHeader activeChat={activeChat} chatTitle={chatTitle}
         isOtherTyping={chat.isOtherTyping} onOpenSidebar={() => setIsSidebarOpen(true)}
         onOpenInfo={() => setIsInfoOpen(true)} presenceLabel={presenceLabel} />
@@ -56,9 +56,9 @@ export default function ChatRoomPage({ params }: ChatPageProps) {
       <section
         aria-label="Messages"
         aria-busy={chat.isLoading || undefined}
-        className="flex-1 overflow-y-auto bg-(--daldal-surface-soft) px-4 py-6 sm:px-8"
+        className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto bg-(--daldal-surface-soft) px-4 py-6 sm:px-8"
       >
-        <div className="mx-auto flex max-w-3xl flex-col gap-2">
+        <div className="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-2">
           {chat.reactionError ? (
             <Alert variant="destructive" role="alert">
               <AlertCircle aria-hidden="true" />
@@ -70,9 +70,9 @@ export default function ChatRoomPage({ params }: ChatPageProps) {
               <p className="text-center text-xs text-muted-foreground">
                 Loading messages...
               </p>
-              <div className="flex justify-start"><Skeleton className="h-12 w-56 rounded-2xl rounded-bl-sm" /></div>
-              <div className="flex justify-end"><Skeleton className="h-12 w-48 rounded-2xl rounded-br-sm" /></div>
-              <div className="flex justify-start"><Skeleton className="h-16 w-64 rounded-2xl rounded-bl-sm" /></div>
+              <div className="flex justify-start"><Skeleton className="h-12 w-56 max-w-[78%] rounded-2xl rounded-bl-sm" /></div>
+              <div className="flex justify-end"><Skeleton className="h-12 w-48 max-w-[78%] rounded-2xl rounded-br-sm" /></div>
+              <div className="flex justify-start"><Skeleton className="h-16 w-64 max-w-[78%] rounded-2xl rounded-bl-sm" /></div>
             </div>
           ) : chat.messages.length === 0 ? (
             <div className="mx-auto my-8 flex max-w-xs flex-col items-center rounded-2xl border border-dashed border-border bg-card px-6 py-8 text-center shadow-2xs">
@@ -85,19 +85,21 @@ export default function ChatRoomPage({ params }: ChatPageProps) {
             </div>
           ) : (
             chat.messages.map((message, index) => (
-              <MessageBubble key={message.id} message={message} index={index}
+              <MessageBubble key={message.client_id ?? message.id} message={message} index={index}
                 prevMessage={chat.messages[index - 1]} nextMessage={chat.messages[index + 1]}
                 currentUserId={chat.currentUserId}
                 reactionGroups={chat.reactionGroupsByMessage.get(message.id) ?? []}
                 pendingReactions={chat.pendingReactions}
                 pickerIsOpen={chat.activeReactionPicker === message.id}
                 toggleReaction={(messageId, emoji) => { void chat.toggleReaction(messageId, emoji); }}
-                setActiveReactionPicker={chat.setActiveReactionPicker} />
+                setActiveReactionPicker={chat.setActiveReactionPicker}
+                retryMessage={chat.retryMessage}
+                dismissFailedMessage={chat.dismissFailedMessage} />
             ))
           )}
           <div ref={messagesEndRef} />
           {chat.isOtherTyping ? (
-            <p className="px-2 pt-1 text-xs text-muted-foreground" aria-live="polite">{chatTitle} is typing…</p>
+            <p className="truncate px-2 pt-1 text-xs text-muted-foreground" aria-live="polite">{chatTitle} is typing…</p>
           ) : null}
         </div>
       </section>

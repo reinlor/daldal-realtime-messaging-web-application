@@ -23,6 +23,13 @@ export interface DBMessage {
   read_at: string | null;
 }
 
+export type MessageDeliveryStatus = "sending" | "sent" | "failed";
+
+export interface ChatMessage extends DBMessage {
+  status?: MessageDeliveryStatus;
+  client_id?: string;
+}
+
 export interface DBReaction {
   id: string;
   conversation_id: string;

@@ -38,8 +38,8 @@ export function ChatHeader({
   presenceLabel,
 }: ChatHeaderProps) {
   return (
-    <header className="flex h-19 shrink-0 items-center justify-between border-b border-border bg-background px-4 sm:px-8">
-      <div className="flex min-w-0 items-center gap-3">
+    <header className="flex h-19 shrink-0 items-center justify-between gap-3 border-b border-border bg-background px-4 sm:px-8">
+      <div className="flex min-w-0 flex-1 items-center gap-3">
         <Button
           type="button"
           aria-label="Open chats menu"
@@ -63,7 +63,7 @@ export function ChatHeader({
           ) : null}
         </span>
 
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <h2 className="truncate text-sm font-bold tracking-tight sm:text-base">
             {chatTitle}
           </h2>
@@ -73,7 +73,7 @@ export function ChatHeader({
         </div>
       </div>
 
-      <div className="flex items-center gap-1">
+      <div className="flex shrink-0 items-center gap-1">
         <Button
           type="button"
           variant="ghost"

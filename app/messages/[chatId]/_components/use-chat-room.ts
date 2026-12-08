@@ -18,10 +18,16 @@ import { useEffect, useMemo, useRef, useState, type SubmitEvent } from "react";
 
 import { createClient } from "@/lib/supabase/client";
 
-import type { DBMessage, DBReaction, QuickReaction, ReactionGroup } from "./types";
+import type {
+  ChatMessage,
+  DBMessage,
+  DBReaction,
+  QuickReaction,
+  ReactionGroup,
+} from "./types";
 
 export interface UseChatRoomResult {
-  messages: DBMessage[];
+  messages: ChatMessage[];
   currentUserId: string | null;
   isLoading: boolean;
   sendError: string;
@@ -33,15 +39,18 @@ export interface UseChatRoomResult {
   reactionGroupsByMessage: Map<string, ReactionGroup[]>;
   setActiveReactionPicker: (messageId: string | null | ((active: string | null) => string | null)) => void;
   sendMessage: (event: SubmitEvent<HTMLFormElement>) => Promise<void>;
+  retryMessage: (messageId: string) => Promise<void>;
+  dismissFailedMessage: (messageId: string) => void;
   toggleReaction: (messageId: string, emoji: QuickReaction) => Promise<void>;
   handleDraftChange: (value: string) => void;
 }
 
 export function useChatRoom(chatId: string): UseChatRoomResult {
   const [supabase] = useState(() => createClient());
-  const [messages, setMessages] = useState<DBMessage[]>([]);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [reactions, setReactions] = useState<DBReaction[]>([]);
   const [draft, setDraft] = useState("");
+  const draftRef = useRef("");
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [sendError, setSendError] = useState("");
@@ -177,11 +186,20 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
         },
         (payload) => {
           const newMessage = payload.new as DBMessage;
-          setMessages((prev) =>
-            prev.some((msg) => msg.id === newMessage.id)
-              ? prev
-              : [...prev, newMessage],
-          );
+          setMessages((prev) => {
+            const matchingIndex = prev.findIndex((msg) => msg.id === newMessage.id);
+            if (matchingIndex !== -1) {
+              const next = [...prev];
+              next[matchingIndex] = {
+                ...prev[matchingIndex], ...newMessage,
+                client_id: prev[matchingIndex].client_id ?? newMessage.id,
+                status: "sent",
+              };
+              return next;
+            }
+
+            return [...prev, newMessage];
+          });
           if (newMessage.sender_id !== currentUserId) {
             void supabase.rpc("mark_conversation_messages_read", {
               target_conversation_id: chatId,
@@ -257,30 +275,103 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
     const text = draft.trim();
     if (!text || !currentUserId) return;
 
-    setSendError("");
-    setDraft("");
-
-    const { error } = await supabase.from("messages").insert({
+    const messageId = crypto.randomUUID();
+    const optimisticMessage: ChatMessage = {
+      id: messageId,
+      client_id: messageId,
       conversation_id: chatId,
       sender_id: currentUserId,
       content: text,
-    });
+      created_at: new Date().toISOString(),
+      read_at: null,
+      status: "sending",
+    };
+
+    setSendError("");
+    setDraft("");
+    draftRef.current = "";
+    setMessages((prev) => [...prev, optimisticMessage]);
+
+    if (typingStopRef.current) clearTimeout(typingStopRef.current);
+    if (typingChannelRef.current) {
+      void typingChannelRef.current.send({
+        type: "broadcast",
+        event: "typing_stop",
+        payload: { userId: currentUserId },
+      });
+    }
+
+    const { data, error } = await supabase
+      .from("messages")
+      .insert({
+        id: messageId,
+        conversation_id: chatId,
+        sender_id: currentUserId,
+        content: text,
+      })
+      .select("*")
+      .single();
 
     if (error) {
       console.error("Failed to send message:", error.message);
-      setDraft(text);
-      setSendError(error.message || "Could not send message.");
-    } else {
-      if (typingStopRef.current) clearTimeout(typingStopRef.current);
-      if (typingChannelRef.current && currentUserId) {
-        void typingChannelRef.current.send({
-          type: "broadcast",
-          event: "typing_stop",
-          payload: { userId: currentUserId },
-        });
+      setMessages((prev) => {
+        const optimistic = prev.find((msg) => msg.id === messageId && msg.status === "sending");
+        if (!optimistic) return prev;
+        if (!draftRef.current.trim()) return prev.filter((msg) => !(msg.id === messageId && msg.status === "sending"));
+        return prev.map((msg) => msg.id === messageId ? { ...msg, status: "failed" } : msg);
+      });
+      if (!draftRef.current.trim()) {
+        setDraft(text);
+        draftRef.current = text;
       }
+      setSendError(error.message || "Could not send message.");
+    } else if (data) {
+      const confirmed = data as DBMessage;
+      setMessages((prev) => {
+        return prev.map((msg) =>
+          msg.id === messageId || msg.client_id === messageId
+            ? { ...confirmed, client_id: msg.client_id ?? messageId, status: "sent" }
+            : msg,
+        );
+      });
     }
   };
+
+  const retryMessage = async (messageId: string) => {
+    const failed = messages.find((message) => message.id === messageId && message.status === "failed");
+    if (!failed || !currentUserId) return;
+    setMessages((current) => current.map((message) => message.id === messageId ? { ...message, status: "sending" } : message));
+    const { data, error } = await supabase.from("messages").insert({ id: messageId, conversation_id: chatId, sender_id: currentUserId, content: failed.content }).select("*").single();
+
+    const reconcileConfirmed = (confirmed: DBMessage) => {
+      setMessages((current) => current.map((message) =>
+        message.id === messageId || message.client_id === messageId
+          ? { ...confirmed, client_id: message.client_id ?? messageId, status: "sent" }
+          : message,
+      ));
+      setSendError("");
+    };
+
+    if (error) {
+      if (error.code === "23505") {
+        const { data: existing } = await supabase
+          .from("messages")
+          .select("*")
+          .eq("id", messageId)
+          .single();
+        if (existing) {
+          reconcileConfirmed(existing as DBMessage);
+          return;
+        }
+      }
+      setMessages((current) => current.map((message) => message.id === messageId && message.status === "sending" ? { ...message, status: "failed" } : message));
+      setSendError(error.message || "Could not send message.");
+    } else if (data) {
+      reconcileConfirmed(data as DBMessage);
+    }
+  };
+
+  const dismissFailedMessage = (messageId: string) => setMessages((current) => current.filter((message) => !(message.id === messageId && message.status === "failed")));
 
   const toggleReaction = async (messageId: string, emoji: QuickReaction) => {
     if (!currentUserId) return;
@@ -358,6 +449,7 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
 
   const handleDraftChange = (value: string) => {
     setDraft(value);
+    draftRef.current = value;
     const channel = typingChannelRef.current;
     if (!channel || !currentUserId) return;
 
@@ -385,6 +477,8 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
     reactionGroupsByMessage,
     setActiveReactionPicker,
     sendMessage,
+    retryMessage,
+    dismissFailedMessage,
     toggleReaction,
     handleDraftChange,
   };

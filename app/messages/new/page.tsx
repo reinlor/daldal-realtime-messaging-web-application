@@ -173,8 +173,8 @@ export default function NewMessagePage() {
   };
 
   return (
-    <section className="flex h-full min-w-0 flex-1 flex-col bg-background">
-      <header className="flex h-19 shrink-0 items-center gap-3 border-b border-border px-4 sm:px-8">
+    <section className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-background">
+      <header className="flex h-19 shrink-0 items-center gap-3 border-b border-border bg-background px-4 sm:px-8">
         <Button
           type="button"
           aria-label="Open chats menu"
@@ -187,9 +187,9 @@ export default function NewMessagePage() {
         >
           <span className="sr-only">Open chats menu</span>
         </Button>
-        <div>
-          <h2 className="text-lg font-bold tracking-tight">New message</h2>
-          <p className="text-xs text-muted-foreground">
+        <div className="min-w-0">
+          <h2 className="truncate text-lg font-bold tracking-tight">New message</h2>
+          <p className="truncate text-xs text-muted-foreground">
             Choose a person and start a conversation
           </p>
         </div>
@@ -227,7 +227,7 @@ export default function NewMessagePage() {
                 </Badge>
               ) : null}
 
-              <div className="min-w-44 flex-1">
+              <div className="min-w-44 max-w-full flex-1">
                 <Input
                   id="recipient-search"
                   aria-label="Search people"
@@ -253,7 +253,7 @@ export default function NewMessagePage() {
             </div>
           </div>
 
-          <div className="flex items-center justify-between py-4">
+          <div className="flex min-h-14 items-center justify-between gap-2 py-4">
             <h3 className="text-sm font-bold tracking-tight">People</h3>
             {selectedPerson ? (
               <Button
@@ -270,17 +270,17 @@ export default function NewMessagePage() {
 
           <div className="min-h-0 flex-1 overflow-y-auto">
             {isSearching ? (
-              <div className="space-y-2">
+              <div className="flex flex-col gap-1">
                 <p className="px-2 pb-1 text-xs text-muted-foreground">
                   Searching...
                 </p>
                 {Array.from({ length: 3 }).map((_, index) => (
                   <div
                     key={index}
-                    className="flex items-center gap-3 rounded-xl px-3 py-3"
+                    className="flex items-center gap-3 rounded-xl border border-transparent px-3 py-3"
                   >
-                    <Skeleton className="h-10 w-10 shrink-0 rounded-full" />
-                    <Skeleton className="h-4 w-36" />
+                    <Skeleton className="h-11 w-11 shrink-0 rounded-full" />
+                    <Skeleton className="h-4 w-36 max-w-full" />
                   </div>
                 ))}
               </div>
@@ -333,7 +333,7 @@ export default function NewMessagePage() {
                 <span className="mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-muted text-muted-foreground">
                   <UserSearch className="h-5 w-5" aria-hidden="true" />
                 </span>
-                <p className="text-sm text-muted-foreground">
+                <p className="w-full max-w-full break-words [overflow-wrap:anywhere] text-sm text-muted-foreground">
                   {search.trim()
                     ? `No people found for "${search}".`
                     : "Type a username above to find people."}
@@ -343,8 +343,8 @@ export default function NewMessagePage() {
           </div>
         </section>
 
-        <footer className="border-t border-border bg-background px-4 py-4 sm:px-8">
-          <div className="mx-auto w-full max-w-3xl space-y-3">
+        <footer className="shrink-0 border-t border-border bg-background px-4 py-4 sm:px-8">
+          <div className="mx-auto w-full max-w-3xl min-w-0 space-y-3">
             {sendError ? (
               <Alert variant="destructive" role="alert">
                 <AlertCircle aria-hidden="true" />
@@ -378,7 +378,7 @@ export default function NewMessagePage() {
                     ? `Message ${selectedPerson.display_name}...`
                     : "Select a person to write a message"
                 }
-                className="min-h-11 flex-1 resize-y"
+                className="min-h-11 min-w-0 flex-1 resize-y"
               />
               <Button
                 type="submit"

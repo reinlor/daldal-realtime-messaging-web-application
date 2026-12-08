@@ -72,7 +72,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
 
     const control =
       startIcon || endAdornment ? (
-        <div className="relative flex items-center">
+        <div className="relative flex w-full min-w-0 items-center">
           {startIcon ? (
             <span
               aria-hidden="true"
@@ -97,7 +97,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
     }
 
     return (
-      <div className="grid w-full gap-1.5">
+      <div className="grid w-full min-w-0 gap-1.5">
         {label ? (
           <Label htmlFor={inputId} className="text-(--daldal-text-soft)">
             <span>{label}</span>

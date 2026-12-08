@@ -4,29 +4,29 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
   return (
     <main className="min-h-dvh bg-background text-foreground">
       <div className="grid min-h-dvh lg:grid-cols-[minmax(480px,0.95fr)_minmax(440px,1.05fr)]">
-        <section className="flex items-center justify-center px-6 py-10 sm:px-10 lg:px-14">
-          <div className="w-full max-w-xl">{children}</div>
+        <section className="flex min-w-0 items-center justify-center px-6 py-10 sm:px-10 lg:px-14">
+          <div className="w-full min-w-0 max-w-xl">{children}</div>
         </section>
 
         <aside
-          className="relative isolate hidden min-h-dvh overflow-hidden border-l border-border bg-[linear-gradient(145deg,var(--daldal-primary)_0%,var(--daldal-surface-soft)_55%,var(--daldal-surface-soft-2)_100%)] p-12 lg:flex lg:flex-col lg:items-center lg:justify-center"
+          className="relative isolate hidden min-h-dvh min-w-0 overflow-hidden border-l border-border bg-[linear-gradient(145deg,var(--daldal-primary)_0%,var(--daldal-surface-soft)_55%,var(--daldal-surface-soft-2)_100%)] p-12 lg:flex lg:flex-col lg:items-center lg:justify-center"
           aria-hidden="true"
         >
           <div className="pointer-events-none absolute -top-24 -right-24 h-80 w-80 rounded-full bg-white/35 blur-3xl dark:bg-white/5" />
           <div className="pointer-events-none absolute -bottom-24 -left-24 h-80 w-80 rounded-full bg-(--daldal-primary-active)/25 blur-3xl" />
 
-          <div className="relative w-full max-w-md space-y-5 rounded-3xl border border-border/80 bg-card/85 p-6 shadow-xl backdrop-blur-md">
-            <div className="flex items-center justify-between border-b border-border pb-4">
-              <div className="flex items-center gap-3">
-                <span className="flex h-10 w-10 items-center justify-center rounded-full bg-muted text-xs font-bold text-foreground">
+          <div className="relative w-full min-w-0 max-w-md space-y-5 rounded-3xl border border-border/80 bg-card/85 p-6 shadow-xl backdrop-blur-md">
+            <div className="flex min-w-0 items-center justify-between gap-2 border-b border-border pb-4">
+              <div className="flex min-w-0 items-center gap-3">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-bold text-foreground">
                   MS
                 </span>
-                <div>
-                  <p className="text-sm font-bold text-foreground">Maya Santos</p>
-                  <p className="text-xs text-(--daldal-success)">Online now</p>
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-bold text-foreground">Maya Santos</p>
+                  <p className="truncate text-xs text-(--daldal-success)">Online now</p>
                 </div>
               </div>
-              <span className="rounded-full bg-(--daldal-surface-soft-2) px-2.5 py-1 text-[11px] font-semibold text-(--daldal-text-soft)">
+              <span className="shrink-0 rounded-full bg-(--daldal-surface-soft-2) px-2.5 py-1 text-[11px] font-semibold text-(--daldal-text-soft)">
                 Live chat
               </span>
             </div>
