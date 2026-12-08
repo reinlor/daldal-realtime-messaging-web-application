@@ -14,12 +14,13 @@
 
 "use client";
 
-import { Check, Clock, SmilePlus, RotateCcw, X, Pencil, Trash2, Save, TriangleAlert, Reply } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { Check, Clock, Smile, RotateCcw, X, Pencil, Trash2, Save, TriangleAlert, Reply, MoreVertical } from "lucide-react";
+import { useEffect, useId, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { Button } from "@/components/ui/Button";
 
 import { cn } from "@/lib/utils";
 
+import type { LongPressMessageActions } from "./mobile-message-actions";
 import { QUICK_REACTIONS, type ChatMessage, type QuickReaction, type ReactionGroup } from "./types";
 
 const MESSAGE_ACTION_WINDOW_MS = 15 * 60 * 1000;
@@ -42,6 +43,13 @@ interface MessageBubbleProps {
   dismissFailedMessage: (messageId: string) => void;
   editMessage: (messageId: string, content: string) => Promise<boolean>;
   deleteMessage: (messageId: string) => Promise<boolean>;
+  isLongPressActive: boolean;
+  onLongPressStart: (
+    messageId: string,
+    rect: DOMRect,
+    actions: LongPressMessageActions,
+  ) => void;
+  onDismissLongPress: () => void;
 }
 
 export function MessageBubble({
@@ -62,23 +70,36 @@ export function MessageBubble({
   dismissFailedMessage,
   editMessage,
   deleteMessage,
+  isLongPressActive,
+  onLongPressStart,
+  onDismissLongPress,
 }: MessageBubbleProps) {
   const [isEditing, setIsEditing] = useState(false);
   const [editText, setEditText] = useState(message.content);
   const [isSaving, setIsSaving] = useState(false);
   const [isDeleteConfirmationOpen, setIsDeleteConfirmationOpen] = useState(false);
+  const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [now, setNow] = useState(0);
   const [wasManageable, setWasManageable] = useState(false);
   const isDeletingRef = useRef(false);
   const deleteTriggerRef = useRef<HTMLElement | null>(null);
   const deleteDialogRef = useRef<HTMLDivElement>(null);
+  const moreTriggerRef = useRef<HTMLButtonElement>(null);
+  const moreMenuRef = useRef<HTMLDivElement>(null);
+  const desktopActionsRef = useRef<HTMLDivElement>(null);
+  const reactionPickerRef = useRef<HTMLDivElement>(null);
+  const messageSurfaceRef = useRef<HTMLDivElement>(null);
+  const longPressTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const longPressPointerIdRef = useRef<number | null>(null);
+  const longPressStartRef = useRef<{ x: number; y: number } | null>(null);
   const deleteDialogTitleId = useId();
   const deleteDialogDescriptionId = useId();
   const touchStartXRef = useRef<number | null>(null);
   const touchStartYRef = useRef<number | null>(null);
   const swipeResetTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [swipeOffset, setSwipeOffset] = useState(0);
+  const [isTouching, setIsTouching] = useState(false);
   const isSent = message.sender_id === currentUserId;
   const isSending = message.status === "sending";
   const isFailed = message.status === "failed";
@@ -110,7 +131,78 @@ export function MessageBubble({
 
   useEffect(() => () => {
     if (swipeResetTimeoutRef.current) clearTimeout(swipeResetTimeoutRef.current);
+    if (longPressTimeoutRef.current) clearTimeout(longPressTimeoutRef.current);
   }, []);
+
+  useEffect(() => {
+    if (!isMoreMenuOpen) return;
+    const firstItem = moreMenuRef.current?.querySelector<HTMLElement>("[role='menuitem']:not(:disabled)");
+    firstItem?.focus();
+  }, [isMoreMenuOpen]);
+
+  useEffect(() => {
+    if (!pickerIsOpen && !isMoreMenuOpen) return;
+    const closePopovers = () => {
+      setActiveReactionPicker(null);
+      setIsMoreMenuOpen(false);
+    };
+    const handlePointerDown = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (desktopActionsRef.current?.contains(target) || reactionPickerRef.current?.contains(target)) return;
+      closePopovers();
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      closePopovers();
+      if (isMoreMenuOpen) moreTriggerRef.current?.focus();
+    };
+    document.addEventListener("pointerdown", handlePointerDown);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isMoreMenuOpen, pickerIsOpen, setActiveReactionPicker]);
+
+  const cancelLongPress = () => {
+    if (longPressTimeoutRef.current) clearTimeout(longPressTimeoutRef.current);
+    longPressTimeoutRef.current = null;
+    longPressPointerIdRef.current = null;
+    longPressStartRef.current = null;
+  };
+
+  const startLongPress = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.pointerType !== "touch" || (!canReact && !canReply && !canManage) || isEditing) return;
+    cancelLongPress();
+    longPressPointerIdRef.current = event.pointerId;
+    longPressStartRef.current = { x: event.clientX, y: event.clientY };
+    longPressTimeoutRef.current = setTimeout(() => {
+      const surface = messageSurfaceRef.current;
+      if (!surface) return;
+      onLongPressStart(message.id, surface.getBoundingClientRect(), {
+        canReply,
+        canManage,
+        edit: () => {
+          setEditText(message.content);
+          setIsEditing(true);
+          setIsMoreMenuOpen(false);
+        },
+        delete: (trigger) => {
+          deleteTriggerRef.current = trigger;
+          setIsMoreMenuOpen(false);
+          setIsDeleteConfirmationOpen(true);
+        },
+      });
+      longPressTimeoutRef.current = null;
+    }, 450);
+  };
+
+  const moveLongPress = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.pointerId !== longPressPointerIdRef.current || !longPressStartRef.current) return;
+    const movedX = Math.abs(event.clientX - longPressStartRef.current.x);
+    const movedY = Math.abs(event.clientY - longPressStartRef.current.y);
+    if (movedX > 10 || movedY > 10) cancelLongPress();
+  };
 
   useEffect(() => {
     if (!isDeleteConfirmationOpen) return;
@@ -150,7 +242,10 @@ export function MessageBubble({
     setIsDeleting(true);
     try {
       const deleted = await deleteMessage(message.id);
-      if (deleted) setIsDeleteConfirmationOpen(false);
+      if (deleted) {
+        setIsDeleteConfirmationOpen(false);
+        onDismissLongPress();
+      }
     } finally {
       isDeletingRef.current = false;
       setIsDeleting(false);
@@ -203,6 +298,7 @@ export function MessageBubble({
         touchStartXRef.current = event.changedTouches[0]?.clientX ?? null;
         touchStartYRef.current = event.changedTouches[0]?.clientY ?? null;
         setSwipeOffset(0);
+        setIsTouching(true);
       }}
       onTouchMove={(event) => {
         if (touchStartXRef.current === null || touchStartYRef.current === null) return;
@@ -216,6 +312,7 @@ export function MessageBubble({
         const startX = touchStartXRef.current;
         touchStartXRef.current = null;
         touchStartYRef.current = null;
+        setIsTouching(false);
         const endX = event.changedTouches[0]?.clientX;
         const deltaX = startX !== null && endX !== undefined ? endX - startX : 0;
         const isReplyDirection = isSent ? deltaX < 0 : deltaX > 0;
@@ -226,7 +323,7 @@ export function MessageBubble({
           setSwipeOffset(0);
         }
       }}
-      onTouchCancel={() => { touchStartXRef.current = null; touchStartYRef.current = null; setSwipeOffset(0); }}
+      onTouchCancel={() => { touchStartXRef.current = null; touchStartYRef.current = null; setIsTouching(false); setSwipeOffset(0); }}
       className={cn(
         "relative flex items-end gap-2",
         isSent ? "justify-end" : "justify-start",
@@ -248,7 +345,7 @@ export function MessageBubble({
       <div
         style={{
           transform: `translateX(${swipeOffset * 0.35}px)`,
-          transition: touchStartXRef.current === null ? "transform 180ms ease-out" : "none",
+          transition: isTouching ? "none" : "transform 180ms ease-out",
         }}
         className={cn(
           "group/message relative flex min-w-0 max-w-[78%] flex-col sm:max-w-[65%]",
@@ -302,8 +399,17 @@ export function MessageBubble({
             </button>
           ) : null}
           <div
+            ref={messageSurfaceRef}
+            onPointerDown={startLongPress}
+            onPointerMove={moveLongPress}
+            onPointerUp={cancelLongPress}
+            onPointerCancel={cancelLongPress}
+            onContextMenu={(event) => {
+              if (window.matchMedia("(hover: none)").matches) event.preventDefault();
+            }}
+            data-long-press-active={isLongPressActive || undefined}
             className={cn(
-              "max-w-full rounded-2xl px-4 py-2.5 text-sm leading-6 break-words [overflow-wrap:anywhere] whitespace-pre-wrap transition-opacity duration-200",
+              "max-w-full rounded-2xl px-4 py-2.5 text-sm leading-6 break-words [overflow-wrap:anywhere] whitespace-pre-wrap transition-opacity duration-200 [-webkit-touch-callout:none]",
               isSent
                 ? "rounded-br-md bg-primary text-primary-foreground shadow-2xs"
                 : "rounded-bl-md border border-border bg-card text-card-foreground shadow-2xs",
@@ -312,17 +418,6 @@ export function MessageBubble({
           >
             {isDeleted ? <span className="italic opacity-75">This message was deleted</span> : message.content}
           </div>
-          {canReact && !isDeleted && !isEditing ? (
-            <div
-              aria-label="Quick reactions"
-              className={cn(
-                "pointer-events-none absolute -top-11 z-10 hidden items-center gap-0.5 rounded-xl border border-border bg-card p-1 shadow-md opacity-0 transition-opacity group-hover/message:pointer-events-auto group-hover/message:opacity-100 group-focus-within/message:pointer-events-auto group-focus-within/message:opacity-100 [@media(hover:hover)]:flex",
-                isSent ? "right-0" : "left-0",
-              )}
-            >
-              {quickReactionButtons}
-            </div>
-          ) : null}
           </>
           )}
         </div>
@@ -335,22 +430,129 @@ export function MessageBubble({
           </div>
         ) : null}
 
-        {(canManage || canReply) && !isEditing ? (
-          <div className={cn("mt-1 flex items-center gap-2", isSent ? "justify-end" : "justify-start")}>
-            {canReply ? (
-              <button type="button" aria-label="Reply to message" title="Reply" onClick={() => onReply(message.id)} className="inline-flex h-7 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
-                <Reply className="size-3" aria-hidden="true" /> Reply
+        {!isEditing ? (
+          <div
+            className={cn(
+              "absolute top-1/2 z-20 hidden -translate-y-1/2 items-center gap-0.5 rounded-xl border border-border bg-card p-1 shadow-md opacity-0 transition-opacity group-hover/message:pointer-events-auto group-hover/message:opacity-100 group-focus-within/message:pointer-events-auto group-focus-within/message:opacity-100 [@media(hover:hover)]:flex",
+              isSent ? "right-full mr-2" : "left-full ml-2",
+              pickerIsOpen || isMoreMenuOpen ? "pointer-events-auto opacity-100" : "pointer-events-none",
+            )}
+            aria-label="Message actions"
+            ref={desktopActionsRef}
+          >
+            {isSent ? (
+              <div className="relative">
+                <button
+                  ref={moreTriggerRef}
+                  type="button"
+                  aria-label="More message actions"
+                  aria-haspopup="menu"
+                  aria-expanded={isMoreMenuOpen}
+                  title="More"
+                  onClick={() => {
+                    setActiveReactionPicker(null);
+                    setIsMoreMenuOpen((open) => !open);
+                  }}
+                  className="inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                >
+                  <MoreVertical className="size-4" aria-hidden="true" />
+                </button>
+                {isMoreMenuOpen ? (
+                  <div
+                    ref={moreMenuRef}
+                    role="menu"
+                    aria-label="Message actions"
+                    className={cn(
+                      "absolute bottom-full z-30 mb-2 min-w-36 rounded-xl border border-border bg-card p-1 shadow-lg",
+                      isSent ? "left-0" : "right-0",
+                    )}
+                    onKeyDown={(event) => {
+                      if (event.key === "Escape") {
+                        event.preventDefault();
+                        setIsMoreMenuOpen(false);
+                        moreTriggerRef.current?.focus();
+                      } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                        event.preventDefault();
+                        const items = Array.from(moreMenuRef.current?.querySelectorAll<HTMLElement>("[role='menuitem']:not(:disabled)") ?? []);
+                        const index = items.indexOf(document.activeElement as HTMLElement);
+                        const direction = event.key === "ArrowDown" ? 1 : -1;
+                        items[(index + direction + items.length) % items.length]?.focus();
+                      }
+                    }}
+                  >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={!canManage}
+                      onClick={() => {
+                        setEditText(message.content);
+                        setIsEditing(true);
+                        setIsMoreMenuOpen(false);
+                      }}
+                      className="flex h-9 w-full items-center gap-2 rounded-lg px-2 text-left text-sm text-foreground hover:bg-accent focus-visible:bg-accent focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      <Pencil className="size-4" aria-hidden="true" /> Edit
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={!canManage}
+                      onClick={(event) => {
+                        deleteTriggerRef.current = moreTriggerRef.current ?? event.currentTarget;
+                        setIsMoreMenuOpen(false);
+                        setIsDeleteConfirmationOpen(true);
+                      }}
+                      className="flex h-9 w-full items-center gap-2 rounded-lg px-2 text-left text-sm text-destructive hover:bg-destructive/10 focus-visible:bg-destructive/10 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      <Trash2 className="size-4" aria-hidden="true" /> Delete
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+            {!isSent && canReact && !isDeleted ? (
+              <button
+                type="button"
+                aria-label={pickerIsOpen ? "Close reaction picker" : "Add a reaction"}
+                aria-expanded={pickerIsOpen}
+                title="React"
+                onClick={() => {
+                  setIsMoreMenuOpen(false);
+                  setActiveReactionPicker((active) => active === message.id ? null : message.id);
+                }}
+                className="inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              >
+                <Smile className="size-4" aria-hidden="true" />
               </button>
             ) : null}
-            {canManage ? (
-            <>
-            <button type="button" aria-label="Edit message" title="Edit message" onClick={() => { setEditText(message.content); setIsEditing(true); }} className="inline-flex h-7 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
-              <Pencil className="size-3" aria-hidden="true" /> Edit
-            </button>
-            <button type="button" aria-label="Delete message for everyone" title="Delete for everyone" onClick={(event) => { deleteTriggerRef.current = event.currentTarget; setIsDeleteConfirmationOpen(true); }} className="inline-flex h-7 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground hover:bg-destructive/10 hover:text-destructive focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
-              <Trash2 className="size-3" aria-hidden="true" /> Delete
-            </button>
-            </>
+            {canReply && !isDeleted ? (
+              <button
+                type="button"
+                aria-label="Reply to message"
+                title="Reply"
+                onClick={() => {
+                  onReply(message.id);
+                  onDismissLongPress();
+                }}
+                className="inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              >
+                <Reply className="size-4" aria-hidden="true" />
+              </button>
+            ) : null}
+            {isSent && canReact && !isDeleted ? (
+              <button
+                type="button"
+                aria-label={pickerIsOpen ? "Close reaction picker" : "Add a reaction"}
+                aria-expanded={pickerIsOpen}
+                title="React"
+                onClick={() => {
+                  setIsMoreMenuOpen(false);
+                  setActiveReactionPicker((active) => active === message.id ? null : message.id);
+                }}
+                className="inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              >
+                <Smile className="size-4" aria-hidden="true" />
+              </button>
             ) : null}
           </div>
         ) : null}
@@ -358,8 +560,9 @@ export function MessageBubble({
         {pickerIsOpen && canReact ? (
           <div
             aria-label="Quick reactions"
+            ref={reactionPickerRef}
             className={cn(
-              "absolute -top-11 z-10 flex items-center gap-0.5 rounded-xl border border-border bg-card p-1 shadow-md [@media(hover:hover)]:hidden",
+              "absolute -top-11 z-30 flex items-center gap-0.5 rounded-xl border border-border bg-card p-1 shadow-md",
               isSent ? "right-0" : "left-0",
             )}
           >
@@ -402,21 +605,6 @@ export function MessageBubble({
                 <span>{group.count}</span>
               </button>
             ))}
-            {canReact ? (
-              <button
-                type="button"
-                aria-label={pickerIsOpen ? "Close reaction picker" : "Add a reaction"}
-                aria-expanded={pickerIsOpen}
-                onClick={() =>
-                  setActiveReactionPicker((active) =>
-                    active === message.id ? null : message.id,
-                  )
-                }
-                className="inline-flex size-7 cursor-pointer items-center justify-center rounded-full border border-border bg-card text-muted-foreground transition hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [@media(hover:hover)]:hidden"
-              >
-                <SmilePlus className="size-3.5" aria-hidden="true" />
-              </button>
-            ) : null}
           </div>
         ) : null}
 
@@ -446,7 +634,7 @@ export function MessageBubble({
         ) : null}
       </div>
       {isDeleteConfirmationOpen ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-[2px]">
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/45 p-4 backdrop-blur-[2px]">
           <button
             type="button"
             aria-label="Cancel message deletion"

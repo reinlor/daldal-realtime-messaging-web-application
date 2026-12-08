@@ -20,10 +20,10 @@ import { AlertCircle, MessageSquareHeart } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useSidebar } from "@/context/SidebarContext";
-
 import { ChatHeader } from "./_components/chat-header";
 import { ConversationInfoSheet } from "./_components/conversation-info-sheet";
 import { MessageBubble } from "./_components/message-bubble";
+import { MobileMessageActions, type LongPressOverlayState } from "./_components/mobile-message-actions";
 import { MessageComposer } from "./_components/message-composer";
 import { useChatRoom } from "./_components/use-chat-room";
 import { formatLastSeen, type ChatPageProps } from "./_components/types";
@@ -33,8 +33,8 @@ export default function ChatRoomPage({ params }: ChatPageProps) {
   const { setIsSidebarOpen, chats } = useSidebar();
   const chat = useChatRoom(chatId);
   const [isInfoOpen, setIsInfoOpen] = useState(false);
+  const [longPressOverlay, setLongPressOverlay] = useState<LongPressOverlayState | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
-
   const activeChat = chats.find((item) => item.id === chatId) ?? null;
   const replyToMessage = chat.messages.find((message) => message.id === chat.replyToMessageId) ?? null;
   const chatTitle = activeChat?.name ?? "Chat Room";
@@ -43,10 +43,11 @@ export default function ChatRoomPage({ params }: ChatPageProps) {
       : activeChat.isOnline ? "Online"
         : activeChat.lastSeen ? `Last seen ${formatLastSeen(activeChat.lastSeen)}`
           : "Offline";
-
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [chat.messages]);
+
+  const dismissLongPressOverlay = () => setLongPressOverlay(null);
 
   return (
     <section className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-background">
@@ -106,7 +107,19 @@ export default function ChatRoomPage({ params }: ChatPageProps) {
                 retryMessage={chat.retryMessage}
                 dismissFailedMessage={chat.dismissFailedMessage}
                 editMessage={chat.editMessage}
-                deleteMessage={chat.deleteMessage} />
+                deleteMessage={chat.deleteMessage}
+                isLongPressActive={longPressOverlay?.messageId === message.id}
+                onLongPressStart={(messageId, rect, actions) => {
+                  chat.setActiveReactionPicker(null);
+                  setLongPressOverlay({
+                    messageId,
+                    top: rect.top,
+                    left: rect.left,
+                    width: rect.width,
+                    actions,
+                  });
+                }}
+                onDismissLongPress={dismissLongPressOverlay} />
             ))
           )}
           <div ref={messagesEndRef} />
@@ -115,7 +128,16 @@ export default function ChatRoomPage({ params }: ChatPageProps) {
           ) : null}
         </div>
       </section>
-
+      <MobileMessageActions
+        overlay={longPressOverlay}
+        messages={chat.messages}
+        reactionGroups={longPressOverlay ? chat.reactionGroupsByMessage.get(longPressOverlay.messageId) ?? [] : []}
+        pendingReactions={chat.pendingReactions}
+        setOverlay={setLongPressOverlay}
+        onReply={chat.setReplyToMessageId}
+        onReaction={(messageId, emoji) => { void chat.toggleReaction(messageId, emoji); }}
+        onClearPicker={() => chat.setActiveReactionPicker(null)}
+      />
       <MessageComposer sendError={chat.sendError} draft={chat.draft}
         onDraftChange={chat.handleDraftChange} onSubmit={chat.sendMessage}
         replyToMessage={replyToMessage} onCancelReply={() => chat.setReplyToMessageId(null)} />
