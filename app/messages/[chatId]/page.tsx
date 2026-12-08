@@ -60,7 +60,7 @@ export default function ChatRoomPage({ params }: ChatPageProps) {
         aria-busy={chat.isLoading || undefined}
         className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto bg-(--daldal-surface-soft) px-4 py-6 sm:px-8"
       >
-        <div className="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-2">
+        <div className="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-1">
           {chat.reactionError ? (
             <Alert variant="destructive" role="alert">
               <AlertCircle aria-hidden="true" />
