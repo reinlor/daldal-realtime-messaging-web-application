@@ -365,9 +365,9 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
     const text = draft.trim();
     if (!text || !currentUserId) return;
 
-    const replyingToId = replyToMessageId;
+    const capturedReplyToMessageId = replyToMessageId;
     setReplyToMessageId(null);
-    const replySelectionVersion = replySelectionVersionRef.current;
+    const capturedReplyVersion = replySelectionVersionRef.current;
     const messageId = crypto.randomUUID();
     const optimisticMessage: ChatMessage = {
       id: messageId,
@@ -380,7 +380,7 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
       edited_at: null,
       deleted_at: null,
       revision: 0,
-      reply_to_message_id: replyingToId,
+      reply_to_message_id: capturedReplyToMessageId,
       status: "sending",
     };
 
@@ -405,27 +405,27 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
         conversation_id: chatId,
         sender_id: currentUserId,
         content: text,
-        ...(replyingToId !== null ? { reply_to_message_id: replyingToId } : {}),
+        ...(capturedReplyToMessageId !== null ? { reply_to_message_id: capturedReplyToMessageId } : {}),
       })
       .select("*")
       .single();
 
     if (error) {
       console.error("Failed to send message:", error.message);
-      setMessages((prev) => {
-        const optimistic = prev.find((msg) => msg.id === messageId && msg.status === "sending");
-        if (!optimistic) return prev;
-        if (!draftRef.current.trim()) return prev.filter((msg) => !(msg.id === messageId && msg.status === "sending"));
-        return prev.map((msg) => msg.id === messageId ? { ...msg, status: "failed" } : msg);
-      });
-      if (!draftRef.current.trim()) {
+      const canRestoreComposer = !draftRef.current.trim() &&
+        replySelectionVersionRef.current === capturedReplyVersion;
+      setMessages((prev) => canRestoreComposer
+        ? prev.filter((msg) => !(msg.id === messageId && msg.status === "sending"))
+        : prev.map((msg) => msg.id === messageId && msg.status === "sending"
+          ? { ...msg, status: "failed" }
+          : msg),
+      );
+      if (canRestoreComposer) {
         setDraft(text);
         draftRef.current = text;
+        setReplyToMessageId(capturedReplyToMessageId);
       }
       setSendError(error.message || "Could not send message.");
-      if (replyingToId !== null && replySelectionVersionRef.current === replySelectionVersion) {
-        setReplyToMessageId(replyingToId);
-      }
     } else if (data) {
       const confirmed = data as DBMessage;
       setMessages((prev) => {

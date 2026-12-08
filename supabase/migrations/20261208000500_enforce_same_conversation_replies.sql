@@ -1,4 +1,6 @@
 -- Clear any invalid reply links before enforcing the same-conversation rule.
+lock table public.messages in share row exclusive mode;
+
 update public.messages as replies
 set reply_to_message_id = null
 from public.messages as targets
@@ -19,11 +21,11 @@ begin
     into target_conversation_id
     from public.messages as target
     where target.id = new.reply_to_message_id
-    for update;
+    for share;
 
-    if found and target_conversation_id is distinct from new.conversation_id then
-      raise exception 'A reply target must belong to the same conversation.'
-        using errcode = '23514';
+    if not found or target_conversation_id is distinct from new.conversation_id then
+      raise exception 'Invalid reply target.'
+        using errcode = '23503';
     end if;
   end if;
 
@@ -35,8 +37,8 @@ begin
       where replies.reply_to_message_id = new.id
         and replies.conversation_id is distinct from new.conversation_id
     ) then
-    raise exception 'A message with replies cannot be moved to another conversation.'
-      using errcode = '23514';
+    raise exception 'Invalid reply target.'
+      using errcode = '23503';
   end if;
 
   return new;
@@ -47,7 +49,7 @@ revoke all on function public.enforce_message_reply_same_conversation() from pub
 
 drop trigger if exists messages_reply_same_conversation on public.messages;
 create trigger messages_reply_same_conversation
-  before insert or update of reply_to_message_id, conversation_id
+  after insert or update of reply_to_message_id, conversation_id
   on public.messages
   for each row
   execute function public.enforce_message_reply_same_conversation();
