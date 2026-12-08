@@ -62,7 +62,8 @@ export function MessageBubble({
   const [isSaving, setIsSaving] = useState(false);
   const [isDeleteConfirmationOpen, setIsDeleteConfirmationOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
-  const [now, setNow] = useState(Date.now());
+  const [now, setNow] = useState(0);
+  const [wasManageable, setWasManageable] = useState(false);
   const isDeletingRef = useRef(false);
   const deleteTriggerRef = useRef<HTMLElement | null>(null);
   const deleteDialogRef = useRef<HTMLDivElement>(null);
@@ -78,14 +79,21 @@ export function MessageBubble({
   const isNewGroup = !prevMessage || prevMessage.sender_id !== message.sender_id;
   const isEndOfGroup = !nextMessage || nextMessage.sender_id !== message.sender_id;
 
+  if (wasManageable !== canManage) {
+    setWasManageable(canManage);
+    if (!canManage && isEditing) setIsEditing(false);
+  }
+
   useEffect(() => {
-    if (!isSent || isDeleted || now >= actionExpiresAt) return;
-    const timeout = setTimeout(() => setNow(Date.now()), actionExpiresAt - Date.now());
+    if (!isSent || isDeleted) return;
+    const delay = now === 0 ? 0 : Math.max(0, actionExpiresAt - Date.now());
+    const timeout = setTimeout(() => setNow(Date.now()), delay);
     return () => clearTimeout(timeout);
   }, [actionExpiresAt, isDeleted, isSent, now]);
 
   useEffect(() => {
     if (!isDeleteConfirmationOpen) return;
+    const dialogElement = deleteDialogRef.current;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -98,7 +106,7 @@ export function MessageBubble({
       document.body.style.overflow = previousOverflow;
       window.removeEventListener("keydown", handleKeyDown);
       window.requestAnimationFrame(() => {
-        if (deleteDialogRef.current?.isConnected) return;
+        if (dialogElement?.isConnected) return;
         const trigger = deleteTriggerRef.current;
         if (trigger?.isConnected) {
           trigger.focus();
@@ -174,7 +182,7 @@ export function MessageBubble({
         )}
       >
         <div className="relative min-w-0 max-w-full">
-          {isEditing ? (
+          {isEditing && canManage && !isDeleted ? (
             <form
               className="flex min-w-56 flex-col gap-2 rounded-2xl border border-border bg-card p-2 shadow-2xs"
               onSubmit={async (event) => {
