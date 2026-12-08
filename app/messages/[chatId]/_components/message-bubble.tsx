@@ -14,8 +14,8 @@
 
 "use client";
 
-import { Check, Clock, SmilePlus, RotateCcw, X, Pencil, Trash2, Save } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Check, Clock, SmilePlus, RotateCcw, X, Pencil, Trash2, Save, TriangleAlert } from "lucide-react";
+import { useEffect, useId, useState } from "react";
 import { Button } from "@/components/ui/Button";
 
 import { cn } from "@/lib/utils";
@@ -60,7 +60,11 @@ export function MessageBubble({
   const [isEditing, setIsEditing] = useState(false);
   const [editText, setEditText] = useState(message.content);
   const [isSaving, setIsSaving] = useState(false);
+  const [isDeleteConfirmationOpen, setIsDeleteConfirmationOpen] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
   const [now, setNow] = useState(Date.now());
+  const deleteDialogTitleId = useId();
+  const deleteDialogDescriptionId = useId();
   const isSent = message.sender_id === currentUserId;
   const isSending = message.status === "sending";
   const isFailed = message.status === "failed";
@@ -76,6 +80,30 @@ export function MessageBubble({
     const timeout = setTimeout(() => setNow(Date.now()), actionExpiresAt - Date.now());
     return () => clearTimeout(timeout);
   }, [actionExpiresAt, isDeleted, isSent, now]);
+
+  useEffect(() => {
+    if (!isDeleteConfirmationOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !isDeleting) {
+        setIsDeleteConfirmationOpen(false);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isDeleteConfirmationOpen, isDeleting]);
+
+  const confirmDelete = async () => {
+    if (isDeleting || !canManage) return;
+    setIsDeleting(true);
+    const deleted = await deleteMessage(message.id);
+    setIsDeleting(false);
+    if (deleted) setIsDeleteConfirmationOpen(false);
+  };
 
   const quickReactionButtons = (
     <>
@@ -200,7 +228,7 @@ export function MessageBubble({
             <button type="button" aria-label="Edit message" title="Edit message" onClick={() => { setEditText(message.content); setIsEditing(true); }} className="inline-flex h-7 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
               <Pencil className="size-3" aria-hidden="true" /> Edit
             </button>
-            <button type="button" aria-label="Delete message for everyone" title="Delete for everyone" onClick={() => { if (window.confirm("Delete this message for everyone?")) void deleteMessage(message.id); }} className="inline-flex h-7 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground hover:bg-destructive/10 hover:text-destructive focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
+            <button type="button" aria-label="Delete message for everyone" title="Delete for everyone" onClick={() => setIsDeleteConfirmationOpen(true)} className="inline-flex h-7 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground hover:bg-destructive/10 hover:text-destructive focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
               <Trash2 className="size-3" aria-hidden="true" /> Delete
             </button>
           </div>
@@ -296,6 +324,66 @@ export function MessageBubble({
           </div>
         ) : null}
       </div>
+      {isDeleteConfirmationOpen ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-[2px]">
+          <button
+            type="button"
+            aria-label="Cancel message deletion"
+            disabled={isDeleting}
+            onClick={() => setIsDeleteConfirmationOpen(false)}
+            className="absolute inset-0 cursor-default"
+          />
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby={deleteDialogTitleId}
+            aria-describedby={deleteDialogDescriptionId}
+            className="relative z-10 w-full max-w-md rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-2xl"
+            onKeyDown={(event) => {
+              if (event.key !== "Tab") return;
+              const controls = event.currentTarget.querySelectorAll<HTMLElement>(
+                'button:not(:disabled), [href], input:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
+              );
+              const first = controls[0];
+              const last = controls[controls.length - 1];
+              if (event.shiftKey && document.activeElement === first) {
+                event.preventDefault();
+                last?.focus();
+              } else if (!event.shiftKey && document.activeElement === last) {
+                event.preventDefault();
+                first?.focus();
+              }
+            }}
+          >
+            <div className="mb-4 flex size-11 items-center justify-center rounded-full bg-destructive/10 text-destructive">
+              <TriangleAlert className="size-5" aria-hidden="true" />
+            </div>
+            <h2 id={deleteDialogTitleId} className="text-lg font-semibold tracking-tight text-foreground">
+              Delete message for everyone?
+            </h2>
+            <p id={deleteDialogDescriptionId} className="mt-2 text-sm leading-6 text-muted-foreground">
+              This message will be replaced with “This message was deleted” for everyone in this conversation. This can’t be undone.
+            </p>
+            <div className="mt-6 flex flex-col-reverse justify-end gap-2 sm:flex-row">
+              <Button
+                variant="outline"
+                onClick={() => setIsDeleteConfirmationOpen(false)}
+                disabled={isDeleting}
+                autoFocus
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="destructive"
+                onClick={() => void confirmDelete()}
+                loading={isDeleting}
+              >
+                Delete for everyone
+              </Button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </article>
   );
 }
