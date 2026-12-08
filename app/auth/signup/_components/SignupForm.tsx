@@ -54,34 +54,40 @@ export default function SignupForm() {
     }
 
     setIsLoading(true);
-    const { data, error: signUpError } = await supabase.auth.signUp({
-      email: form.email,
-      password: form.password,
-      options: {
-        data: {
-          display_name: form.username,
-          date_of_birth: form.dateOfBirth,
-          phone: form.phone,
+    try {
+      const { data, error: signUpError } = await supabase.auth.signUp({
+        email: form.email,
+        password: form.password,
+        options: {
+          data: {
+            display_name: form.username,
+            date_of_birth: form.dateOfBirth,
+            phone: form.phone,
+          },
         },
-      },
-    });
+      });
 
-    if (signUpError) {
-      setError(signUpError.message);
+      if (signUpError) {
+        setError(signUpError.message);
+        return;
+      }
+
+      if (data.session) {
+        router.push("/");
+        router.refresh();
+        return;
+      }
+
+      setMessage(
+        "Account created. Check your email to confirm your account before logging in.",
+      );
+    } catch {
+      setError(
+        "We couldn't confirm your signup. Check your email for a confirmation link, or try logging in.",
+      );
+    } finally {
       setIsLoading(false);
-      return;
     }
-
-    if (data.session) {
-      router.push("/");
-      router.refresh();
-      return;
-    }
-
-    setMessage(
-      "Account created. Check your email to confirm your account before logging in.",
-    );
-    setIsLoading(false);
   }
 
   return (
