@@ -14,7 +14,7 @@
 
 "use client";
 
-import { Check, Clock, SmilePlus, RotateCcw, X, Pencil, Trash2, Save, TriangleAlert } from "lucide-react";
+import { Check, Clock, SmilePlus, RotateCcw, X, Pencil, Trash2, Save, TriangleAlert, Reply } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 
@@ -26,6 +26,9 @@ const MESSAGE_ACTION_WINDOW_MS = 15 * 60 * 1000;
 
 interface MessageBubbleProps {
   message: ChatMessage;
+  replyToMessage: ChatMessage | null;
+  onReply: (messageId: string) => void;
+  onJumpToMessage: (messageId: string) => void;
   index: number;
   prevMessage?: ChatMessage;
   nextMessage?: ChatMessage;
@@ -43,6 +46,9 @@ interface MessageBubbleProps {
 
 export function MessageBubble({
   message,
+  replyToMessage,
+  onReply,
+  onJumpToMessage,
   index,
   prevMessage,
   nextMessage,
@@ -69,6 +75,7 @@ export function MessageBubble({
   const deleteDialogRef = useRef<HTMLDivElement>(null);
   const deleteDialogTitleId = useId();
   const deleteDialogDescriptionId = useId();
+  const touchStartXRef = useRef<number | null>(null);
   const isSent = message.sender_id === currentUserId;
   const isSending = message.status === "sending";
   const isFailed = message.status === "failed";
@@ -76,6 +83,7 @@ export function MessageBubble({
   const actionExpiresAt = new Date(message.created_at).getTime() + MESSAGE_ACTION_WINDOW_MS;
   const canManage = isSent && !isSending && !isFailed && !isDeleted && now < actionExpiresAt;
   const canReact = Boolean(currentUserId) && !isSending && !isDeleted;
+  const canReply = Boolean(currentUserId) && !isSending;
   const isNewGroup = !prevMessage || prevMessage.sender_id !== message.sender_id;
   const isEndOfGroup = !nextMessage || nextMessage.sender_id !== message.sender_id;
 
@@ -180,6 +188,14 @@ export function MessageBubble({
 
   return (
     <article
+      id={`message-${message.id}`}
+      onTouchStart={(event) => { touchStartXRef.current = event.changedTouches[0]?.clientX ?? null; }}
+      onTouchEnd={(event) => {
+        const startX = touchStartXRef.current;
+        touchStartXRef.current = null;
+        const endX = event.changedTouches[0]?.clientX;
+        if (startX !== null && endX !== undefined && startX - endX > 64 && canReply) onReply(message.id);
+      }}
       className={cn(
         "flex items-end gap-2",
         isSent ? "justify-end" : "justify-start",
@@ -225,6 +241,19 @@ export function MessageBubble({
             </form>
           ) : (
           <>
+          {message.reply_to_message_id ? (
+            <button
+              type="button"
+              onClick={() => onJumpToMessage(message.reply_to_message_id!)}
+              className="mb-1 flex max-w-full flex-col border-l-2 border-primary/60 pl-2 text-left text-xs text-muted-foreground hover:text-foreground"
+              aria-label="Go to replied message"
+            >
+              <span className="font-medium">Replying to message</span>
+              <span className="max-w-full truncate">
+                {replyToMessage?.deleted_at ? "This message was deleted" : replyToMessage?.content ?? "Message unavailable"}
+              </span>
+            </button>
+          ) : null}
           <div
             className={cn(
               "max-w-full rounded-2xl px-4 py-2.5 text-sm leading-6 break-words [overflow-wrap:anywhere] whitespace-pre-wrap transition-opacity duration-200",
@@ -259,14 +288,23 @@ export function MessageBubble({
           </div>
         ) : null}
 
-        {canManage && !isEditing ? (
+        {(canManage || canReply) && !isEditing ? (
           <div className={cn("mt-1 flex items-center gap-2", isSent ? "justify-end" : "justify-start")}>
+            {canReply ? (
+              <button type="button" aria-label="Reply to message" title="Reply" onClick={() => onReply(message.id)} className="inline-flex h-7 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
+                <Reply className="size-3" aria-hidden="true" /> Reply
+              </button>
+            ) : null}
+            {canManage ? (
+            <>
             <button type="button" aria-label="Edit message" title="Edit message" onClick={() => { setEditText(message.content); setIsEditing(true); }} className="inline-flex h-7 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
               <Pencil className="size-3" aria-hidden="true" /> Edit
             </button>
             <button type="button" aria-label="Delete message for everyone" title="Delete for everyone" onClick={(event) => { deleteTriggerRef.current = event.currentTarget; setIsDeleteConfirmationOpen(true); }} className="inline-flex h-7 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground hover:bg-destructive/10 hover:text-destructive focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
               <Trash2 className="size-3" aria-hidden="true" /> Delete
             </button>
+            </>
+            ) : null}
           </div>
         ) : null}
 

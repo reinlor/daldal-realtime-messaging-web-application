@@ -15,17 +15,20 @@
 "use client";
 
 import { useState } from "react";
-import { AlertCircle, Paperclip, SendHorizontal } from "lucide-react";
+import { AlertCircle, Paperclip, SendHorizontal, X } from "lucide-react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import type { ChatMessage } from "./types";
 
 interface MessageComposerProps {
   sendError: string;
   draft: string;
   onDraftChange: (value: string) => void;
   onSubmit: (event: React.SubmitEvent<HTMLFormElement>) => void;
+  replyToMessage: ChatMessage | null;
+  onCancelReply: () => void;
 }
 
 export function MessageComposer({
@@ -33,12 +36,28 @@ export function MessageComposer({
   draft,
   onDraftChange,
   onSubmit,
+  replyToMessage,
+  onCancelReply,
 }: MessageComposerProps) {
   const [attachNotice, setAttachNotice] = useState(false);
 
   return (
     <footer className="shrink-0 border-t border-border bg-background px-4 py-4 sm:px-8">
       <div className="mx-auto w-full max-w-3xl min-w-0 space-y-2.5">
+        {replyToMessage ? (
+          <div className="flex min-w-0 items-center gap-3 rounded-xl border border-border bg-card px-3 py-2">
+            <span className="h-8 w-1 shrink-0 rounded-full bg-primary" aria-hidden="true" />
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-semibold text-foreground">Replying to message</p>
+              <p className="truncate text-xs text-muted-foreground">
+                {replyToMessage.deleted_at ? "This message was deleted" : replyToMessage.content}
+              </p>
+            </div>
+            <button type="button" onClick={onCancelReply} aria-label="Cancel reply" className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
+              <X className="size-4" aria-hidden="true" />
+            </button>
+          </div>
+        ) : null}
         {sendError ? (
           <Alert variant="destructive" role="alert">
             <AlertCircle aria-hidden="true" />

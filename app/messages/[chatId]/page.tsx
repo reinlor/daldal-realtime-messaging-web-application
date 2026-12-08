@@ -36,6 +36,7 @@ export default function ChatRoomPage({ params }: ChatPageProps) {
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const activeChat = chats.find((item) => item.id === chatId) ?? null;
+  const replyToMessage = chat.messages.find((message) => message.id === chat.replyToMessageId) ?? null;
   const chatTitle = activeChat?.name ?? "Chat Room";
   const presenceLabel = !activeChat ? "Direct message"
     : activeChat.isGroup ? "Group conversation"
@@ -92,6 +93,9 @@ export default function ChatRoomPage({ params }: ChatPageProps) {
           ) : (
             chat.messages.map((message, index) => (
               <MessageBubble key={message.client_id ?? message.id} message={message} index={index}
+                replyToMessage={chat.messages.find((item) => item.id === message.reply_to_message_id) ?? null}
+                onReply={chat.setReplyToMessageId}
+                onJumpToMessage={(messageId) => document.getElementById(`message-${messageId}`)?.scrollIntoView({ behavior: "smooth", block: "center" })}
                 prevMessage={chat.messages[index - 1]} nextMessage={chat.messages[index + 1]}
                 currentUserId={chat.currentUserId}
                 reactionGroups={chat.reactionGroupsByMessage.get(message.id) ?? []}
@@ -113,7 +117,8 @@ export default function ChatRoomPage({ params }: ChatPageProps) {
       </section>
 
       <MessageComposer sendError={chat.sendError} draft={chat.draft}
-        onDraftChange={chat.handleDraftChange} onSubmit={chat.sendMessage} />
+        onDraftChange={chat.handleDraftChange} onSubmit={chat.sendMessage}
+        replyToMessage={replyToMessage} onCancelReply={() => chat.setReplyToMessageId(null)} />
       <ConversationInfoSheet isOpen={isInfoOpen} setIsOpen={setIsInfoOpen}
         activeChat={activeChat} chatTitle={chatTitle} presenceLabel={presenceLabel}
         messageCount={chat.messages.length} chatId={chatId} />
