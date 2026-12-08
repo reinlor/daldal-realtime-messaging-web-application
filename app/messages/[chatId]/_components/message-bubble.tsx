@@ -86,8 +86,13 @@ export function MessageBubble({
 
   useEffect(() => {
     if (!isSent || isDeleted) return;
-    const delay = now === 0 ? 0 : Math.max(0, actionExpiresAt - Date.now());
-    const timeout = setTimeout(() => setNow(Date.now()), delay);
+    if (now === 0) {
+      const timeout = setTimeout(() => setNow(Date.now()), 0);
+      return () => clearTimeout(timeout);
+    }
+    if (now >= actionExpiresAt || actionExpiresAt - Date.now() <= 0) return;
+
+    const timeout = setTimeout(() => setNow(Date.now()), actionExpiresAt - Date.now());
     return () => clearTimeout(timeout);
   }, [actionExpiresAt, isDeleted, isSent, now]);
 
