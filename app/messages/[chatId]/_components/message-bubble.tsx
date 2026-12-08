@@ -15,12 +15,14 @@
 "use client";
 
 import { Check, Clock, SmilePlus, RotateCcw, X, Pencil, Trash2, Save } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
 
 import { cn } from "@/lib/utils";
 
 import { QUICK_REACTIONS, type ChatMessage, type QuickReaction, type ReactionGroup } from "./types";
+
+const MESSAGE_ACTION_WINDOW_MS = 15 * 60 * 1000;
 
 interface MessageBubbleProps {
   message: ChatMessage;
@@ -58,14 +60,22 @@ export function MessageBubble({
   const [isEditing, setIsEditing] = useState(false);
   const [editText, setEditText] = useState(message.content);
   const [isSaving, setIsSaving] = useState(false);
+  const [now, setNow] = useState(Date.now());
   const isSent = message.sender_id === currentUserId;
   const isSending = message.status === "sending";
   const isFailed = message.status === "failed";
   const isDeleted = Boolean(message.deleted_at);
-  const canManage = isSent && !isSending && !isFailed && !isDeleted;
+  const actionExpiresAt = new Date(message.created_at).getTime() + MESSAGE_ACTION_WINDOW_MS;
+  const canManage = isSent && !isSending && !isFailed && !isDeleted && now < actionExpiresAt;
   const canReact = Boolean(currentUserId) && !isSending && !isDeleted;
   const isNewGroup = !prevMessage || prevMessage.sender_id !== message.sender_id;
   const isEndOfGroup = !nextMessage || nextMessage.sender_id !== message.sender_id;
+
+  useEffect(() => {
+    if (!isSent || isDeleted || now >= actionExpiresAt) return;
+    const timeout = setTimeout(() => setNow(Date.now()), actionExpiresAt - Date.now());
+    return () => clearTimeout(timeout);
+  }, [actionExpiresAt, isDeleted, isSent, now]);
 
   const quickReactionButtons = (
     <>
@@ -162,16 +172,6 @@ export function MessageBubble({
           >
             {isDeleted ? <span className="italic opacity-75">This message was deleted</span> : message.content}
           </div>
-          {canManage ? (
-            <div className={cn("absolute -top-9 z-10 hidden items-center gap-1 rounded-lg border border-border bg-card p-1 shadow-md group-hover/message:flex group-focus-within/message:flex [@media(hover:none)]:flex", isSent ? "right-0" : "left-0")}>
-              <button type="button" aria-label="Edit message" title="Edit message" onClick={() => { setEditText(message.content); setIsEditing(true); }} className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
-                <Pencil className="size-3.5" aria-hidden="true" />
-              </button>
-              <button type="button" aria-label="Delete message for everyone" title="Delete for everyone" onClick={() => { if (window.confirm("Delete this message for everyone?")) void deleteMessage(message.id); }} className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
-                <Trash2 className="size-3.5" aria-hidden="true" />
-              </button>
-            </div>
-          ) : null}
           {canReact && !isDeleted && !isEditing ? (
             <div
               aria-label="Quick reactions"
@@ -192,6 +192,17 @@ export function MessageBubble({
             <span>Message failed to send.</span>
             <button type="button" className="underline" onClick={() => retryMessage(message.id)}><RotateCcw className="mr-1 inline size-3"/>Retry</button>
             <button type="button" aria-label="Discard failed message" onClick={() => dismissFailedMessage(message.id)}><X className="size-3"/></button>
+          </div>
+        ) : null}
+
+        {canManage && !isEditing ? (
+          <div className={cn("mt-1 flex items-center gap-2", isSent ? "justify-end" : "justify-start")}>
+            <button type="button" aria-label="Edit message" title="Edit message" onClick={() => { setEditText(message.content); setIsEditing(true); }} className="inline-flex h-7 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
+              <Pencil className="size-3" aria-hidden="true" /> Edit
+            </button>
+            <button type="button" aria-label="Delete message for everyone" title="Delete for everyone" onClick={() => { if (window.confirm("Delete this message for everyone?")) void deleteMessage(message.id); }} className="inline-flex h-7 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground hover:bg-destructive/10 hover:text-destructive focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
+              <Trash2 className="size-3" aria-hidden="true" /> Delete
+            </button>
           </div>
         ) : null}
 
