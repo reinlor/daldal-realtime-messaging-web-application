@@ -32,6 +32,7 @@ export interface UseChatRoomResult {
   isLoading: boolean;
   sendError: string;
   reactionError: string;
+  messageActionError: string;
   pendingReactions: Set<string>;
   activeReactionPicker: string | null;
   isOtherTyping: boolean;
@@ -41,6 +42,8 @@ export interface UseChatRoomResult {
   sendMessage: (event: SubmitEvent<HTMLFormElement>) => Promise<void>;
   retryMessage: (messageId: string) => Promise<void>;
   dismissFailedMessage: (messageId: string) => void;
+  editMessage: (messageId: string, content: string) => Promise<boolean>;
+  deleteMessage: (messageId: string) => Promise<boolean>;
   toggleReaction: (messageId: string, emoji: QuickReaction) => Promise<void>;
   handleDraftChange: (value: string) => void;
 }
@@ -55,6 +58,7 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
   const [isLoading, setIsLoading] = useState(true);
   const [sendError, setSendError] = useState("");
   const [reactionError, setReactionError] = useState("");
+  const [messageActionError, setMessageActionError] = useState("");
   const [pendingReactions, setPendingReactions] = useState<Set<string>>(
     () => new Set(),
   );
@@ -104,6 +108,7 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
       setIsLoading(true);
       setSendError("");
       setReactionError("");
+      setMessageActionError("");
       setReactions([]);
       setActiveReactionPicker(null);
 
@@ -217,7 +222,7 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
         },
         ({ new: updated }) => {
           const message = updated as DBMessage;
-          setMessages((prev) => prev.map((item) => item.id === message.id ? { ...item, read_at: message.read_at } : item));
+          setMessages((prev) => prev.map((item) => item.id === message.id ? { ...item, ...message } : item));
         },
       )
       .on(
@@ -284,6 +289,8 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
       content: text,
       created_at: new Date().toISOString(),
       read_at: null,
+      edited_at: null,
+      deleted_at: null,
       status: "sending",
     };
 
@@ -372,6 +379,47 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
   };
 
   const dismissFailedMessage = (messageId: string) => setMessages((current) => current.filter((message) => !(message.id === messageId && message.status === "failed")));
+
+  const editMessage = async (messageId: string, content: string) => {
+    const nextContent = content.trim();
+    if (!currentUserId || !nextContent) return false;
+    setMessageActionError("");
+    const { error } = await supabase.rpc("edit_message", {
+      target_message_id: messageId,
+      new_content: nextContent,
+    });
+    if (error) {
+      console.error("Failed to edit message:", error.message);
+      setMessageActionError(error.message || "Could not edit message.");
+      return false;
+    }
+    setMessages((current) => current.map((message) =>
+      message.id === messageId
+        ? { ...message, content: nextContent, edited_at: new Date().toISOString() }
+        : message,
+    ));
+    return true;
+  };
+
+  const deleteMessage = async (messageId: string) => {
+    if (!currentUserId) return false;
+    setMessageActionError("");
+    const { error } = await supabase.rpc("delete_message_for_everyone", {
+      target_message_id: messageId,
+    });
+    if (error) {
+      console.error("Failed to delete message:", error.message);
+      setMessageActionError(error.message || "Could not delete message.");
+      return false;
+    }
+    setMessages((current) => current.map((message) =>
+      message.id === messageId
+        ? { ...message, content: "This message was deleted", deleted_at: new Date().toISOString() }
+        : message,
+    ));
+    setReactions((current) => current.filter((reaction) => reaction.message_id !== messageId));
+    return true;
+  };
 
   const toggleReaction = async (messageId: string, emoji: QuickReaction) => {
     if (!currentUserId) return;
@@ -470,6 +518,7 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
     isLoading,
     sendError,
     reactionError,
+    messageActionError,
     pendingReactions,
     activeReactionPicker,
     isOtherTyping,
@@ -479,6 +528,8 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
     sendMessage,
     retryMessage,
     dismissFailedMessage,
+    editMessage,
+    deleteMessage,
     toggleReaction,
     handleDraftChange,
   };

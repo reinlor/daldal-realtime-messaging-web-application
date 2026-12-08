@@ -65,6 +65,12 @@ export default function ChatRoomPage({ params }: ChatPageProps) {
               <AlertDescription>{chat.reactionError}</AlertDescription>
             </Alert>
           ) : null}
+          {chat.messageActionError ? (
+            <Alert variant="destructive" role="alert">
+              <AlertCircle aria-hidden="true" />
+              <AlertDescription>{chat.messageActionError}</AlertDescription>
+            </Alert>
+          ) : null}
           {chat.isLoading ? (
             <div className="space-y-4">
               <p className="text-center text-xs text-muted-foreground">
@@ -94,7 +100,9 @@ export default function ChatRoomPage({ params }: ChatPageProps) {
                 toggleReaction={(messageId, emoji) => { void chat.toggleReaction(messageId, emoji); }}
                 setActiveReactionPicker={chat.setActiveReactionPicker}
                 retryMessage={chat.retryMessage}
-                dismissFailedMessage={chat.dismissFailedMessage} />
+                dismissFailedMessage={chat.dismissFailedMessage}
+                editMessage={chat.editMessage}
+                deleteMessage={chat.deleteMessage} />
             ))
           )}
           <div ref={messagesEndRef} />

@@ -14,7 +14,8 @@
 
 "use client";
 
-import { Check, Clock, SmilePlus, RotateCcw, X } from "lucide-react";
+import { Check, Clock, SmilePlus, RotateCcw, X, Pencil, Trash2, Save } from "lucide-react";
+import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 
 import { cn } from "@/lib/utils";
@@ -34,6 +35,8 @@ interface MessageBubbleProps {
   setActiveReactionPicker: (messageId: string | null | ((active: string | null) => string | null)) => void;
   retryMessage: (messageId: string) => void;
   dismissFailedMessage: (messageId: string) => void;
+  editMessage: (messageId: string, content: string) => Promise<boolean>;
+  deleteMessage: (messageId: string) => Promise<boolean>;
 }
 
 export function MessageBubble({
@@ -49,11 +52,18 @@ export function MessageBubble({
   setActiveReactionPicker,
   retryMessage,
   dismissFailedMessage,
+  editMessage,
+  deleteMessage,
 }: MessageBubbleProps) {
+  const [isEditing, setIsEditing] = useState(false);
+  const [editText, setEditText] = useState(message.content);
+  const [isSaving, setIsSaving] = useState(false);
   const isSent = message.sender_id === currentUserId;
   const isSending = message.status === "sending";
   const isFailed = message.status === "failed";
-  const canReact = Boolean(currentUserId) && !isSending;
+  const isDeleted = Boolean(message.deleted_at);
+  const canManage = isSent && !isSending && !isFailed && !isDeleted;
+  const canReact = Boolean(currentUserId) && !isSending && !isDeleted;
   const isNewGroup = !prevMessage || prevMessage.sender_id !== message.sender_id;
   const isEndOfGroup = !nextMessage || nextMessage.sender_id !== message.sender_id;
 
@@ -109,6 +119,38 @@ export function MessageBubble({
         )}
       >
         <div className="relative min-w-0 max-w-full">
+          {isEditing ? (
+            <form
+              className="flex min-w-56 flex-col gap-2 rounded-2xl border border-border bg-card p-2 shadow-2xs"
+              onSubmit={async (event) => {
+                event.preventDefault();
+                if (!editText.trim() || isSaving) return;
+                setIsSaving(true);
+                const saved = await editMessage(message.id, editText);
+                setIsSaving(false);
+                if (saved) setIsEditing(false);
+              }}
+            >
+              <textarea
+                aria-label="Edit message"
+                autoFocus
+                rows={Math.min(6, Math.max(2, editText.split("\n").length))}
+                maxLength={4000}
+                value={editText}
+                onChange={(event) => setEditText(event.target.value)}
+                className="w-full resize-y rounded-lg border border-input bg-background px-2 py-1.5 text-sm text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              />
+              <div className="flex justify-end gap-1">
+                <button type="button" onClick={() => { setIsEditing(false); setEditText(message.content); }} className="inline-flex h-8 items-center gap-1 rounded-md px-2 text-xs hover:bg-accent" disabled={isSaving}>
+                  <X className="size-3.5" aria-hidden="true" /> Cancel
+                </button>
+                <button type="submit" disabled={!editText.trim() || isSaving} className="inline-flex h-8 items-center gap-1 rounded-md bg-primary px-2 text-xs text-primary-foreground disabled:opacity-50">
+                  <Save className="size-3.5" aria-hidden="true" /> {isSaving ? "Saving..." : "Save"}
+                </button>
+              </div>
+            </form>
+          ) : (
+          <>
           <div
             className={cn(
               "max-w-full rounded-2xl px-4 py-2.5 text-sm leading-6 break-words [overflow-wrap:anywhere] whitespace-pre-wrap transition-opacity duration-200",
@@ -118,9 +160,19 @@ export function MessageBubble({
               isSending ? "opacity-70" : null,
             )}
           >
-            {message.content}
+            {isDeleted ? <span className="italic opacity-75">This message was deleted</span> : message.content}
           </div>
-          {canReact ? (
+          {canManage ? (
+            <div className={cn("absolute -top-9 z-10 hidden items-center gap-1 rounded-lg border border-border bg-card p-1 shadow-md group-hover/message:flex group-focus-within/message:flex [@media(hover:none)]:flex", isSent ? "right-0" : "left-0")}>
+              <button type="button" aria-label="Edit message" title="Edit message" onClick={() => { setEditText(message.content); setIsEditing(true); }} className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
+                <Pencil className="size-3.5" aria-hidden="true" />
+              </button>
+              <button type="button" aria-label="Delete message for everyone" title="Delete for everyone" onClick={() => { if (window.confirm("Delete this message for everyone?")) void deleteMessage(message.id); }} className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
+                <Trash2 className="size-3.5" aria-hidden="true" />
+              </button>
+            </div>
+          ) : null}
+          {canReact && !isDeleted && !isEditing ? (
             <div
               aria-label="Quick reactions"
               className={cn(
@@ -131,6 +183,8 @@ export function MessageBubble({
               {quickReactionButtons}
             </div>
           ) : null}
+          </>
+          )}
         </div>
 
         {isFailed ? (
@@ -153,7 +207,9 @@ export function MessageBubble({
           </div>
         ) : null}
 
-        {reactionGroups.length > 0 || canReact ? (
+        {message.edited_at && !isDeleted ? <span className="mt-1 text-[10px] text-muted-foreground">Edited</span> : null}
+
+        {!isDeleted && (reactionGroups.length > 0 || canReact) ? (
           <div
             className={cn(
               "mt-1 flex min-h-7 max-w-full flex-wrap items-center gap-1",

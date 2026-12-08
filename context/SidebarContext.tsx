@@ -291,6 +291,13 @@ export function SidebarProvider({ children }: { children: ReactNode }) {
           if (isMounted) fetchConversations();
         },
       )
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "messages" },
+        () => {
+          if (isMounted) fetchConversations();
+        },
+      )
       .subscribe();
 
     return () => {
