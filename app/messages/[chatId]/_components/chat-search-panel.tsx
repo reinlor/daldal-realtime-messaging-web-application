@@ -48,6 +48,15 @@ export function ChatSearchPanel({ chat, onSelectMessage, otherName, chatId }: Ch
   const [cutoff, setCutoff] = useState<number | null>(null);
   const searchRequestRef = useRef(0);
 
+  const runSearch = async (text: string, nextSender = sender, nextCutoff = cutoff) => {
+    const normalized = text.trim();
+    if (!normalized) return;
+    const requestId = ++searchRequestRef.current;
+    setCompletedQuery(null);
+    await chat.searchMessages(normalized, nextSender === "you" ? "you" : nextSender === "other" ? "them" : "all", nextCutoff === null ? null : new Date(nextCutoff).toISOString());
+    if (searchRequestRef.current === requestId) setCompletedQuery(normalized);
+  };
+
   const baseResults = query.trim() ? chat.searchResults : chat.messages;
   const results = baseResults.filter((message) =>
     (sender === "all" || (sender === "you" ? message.sender_id === chat.currentUserId : message.sender_id !== chat.currentUserId)) &&
@@ -59,10 +68,7 @@ export function ChatSearchPanel({ chat, onSelectMessage, otherName, chatId }: Ch
     event.preventDefault();
     const normalizedQuery = query.trim();
     if (!normalizedQuery) return;
-    const requestId = ++searchRequestRef.current;
-    setCompletedQuery(null);
-    await chat.searchMessages(normalizedQuery);
-    if (searchRequestRef.current === requestId) setCompletedQuery(normalizedQuery);
+    await runSearch(normalizedQuery);
   };
 
   return (
@@ -83,7 +89,7 @@ export function ChatSearchPanel({ chat, onSelectMessage, otherName, chatId }: Ch
               setQuery(event.target.value);
               searchRequestRef.current += 1;
               setCompletedQuery(null);
-              void chat.searchMessages("");
+              if (!event.target.value.trim()) void chat.searchMessages("");
             }}
             placeholder="Search this conversation..."
             maxLength={200}
@@ -98,8 +104,8 @@ export function ChatSearchPanel({ chat, onSelectMessage, otherName, chatId }: Ch
         <button type="submit" aria-label="Search" disabled={!query.trim() || chat.isSearchingMessages} className="sr-only">Search</button>
       </form>
       <div className="flex flex-wrap items-center gap-1.5 pb-2">
-        {[ ["all", "All"], ["you", "You"], ["other", otherName] ].map(([value, label]) => <button key={value} type="button" onClick={() => setSender(value)} className={`rounded-full px-2.5 py-1 text-xs ${sender === value ? "bg-primary/15 text-primary" : "bg-accent text-muted-foreground"}`}>{label}</button>)}
-        <select aria-label="Filter by date" value={dateRange} onChange={(event) => { const value = event.target.value; setDateRange(value); const now = Date.now(); setCutoff(value === "today" ? new Date().setHours(0, 0, 0, 0) : value === "7" ? now - 7 * 86400000 : value === "30" ? now - 30 * 86400000 : null); }} className="h-7 rounded-lg border border-border bg-background px-2 text-xs text-foreground"><option value="any">Any time</option><option value="today">Today</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option></select>
+        {[ ["all", "All"], ["you", "You"], ["other", otherName] ].map(([value, label]) => <button key={value} type="button" onClick={() => { setSender(value); if (query.trim()) void runSearch(query, value); }} className={`rounded-full px-2.5 py-1 text-xs ${sender === value ? "bg-primary/15 text-primary" : "bg-accent text-muted-foreground"}`}>{label}</button>)}
+        <select aria-label="Filter by date" value={dateRange} onChange={(event) => { const value = event.target.value; setDateRange(value); const now = Date.now(); const nextCutoff = value === "today" ? new Date().setHours(0, 0, 0, 0) : value === "7" ? now - 7 * 86400000 : value === "30" ? now - 30 * 86400000 : null; setCutoff(nextCutoff); if (query.trim()) void runSearch(query, sender, nextCutoff); }} className="h-7 rounded-lg border border-border bg-background px-2 text-xs text-foreground"><option value="any">Any time</option><option value="today">Today</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option></select>
         {filtersActive ? <button type="button" onClick={() => { setSender("all"); setDateRange("any"); setCutoff(null); }} className="ml-auto text-xs text-primary hover:underline">Clear filters</button> : null}
       </div>
       <p className="px-1 pb-2 text-xs text-muted-foreground" aria-live="polite">{chat.isSearchingMessages ? "Searching..." : completedQuery === query.trim() && query.trim() ? `${results.length} results` : filtersActive ? `${results.length} matching messages` : "Type to search message history"}</p>
