@@ -248,12 +248,19 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
         const fetchedMessages = (data || []) as DBMessage[];
         const loadedMessages = fetchedMessages.map((fetched) => {
           const realtime = messagesByIdRef.current.get(fetched.id);
-          if (deletedMessageIdsRef.current.has(fetched.id) && !realtime?.deleted_at) {
-            return { ...fetched, content: "This message was deleted", deleted_at: new Date().toISOString() };
-          }
-          return realtime && (realtime.deleted_at || (realtime.revision ?? 0) > (fetched.revision ?? 0))
+          const base = deletedMessageIdsRef.current.has(fetched.id) && !realtime?.deleted_at
+            ? { ...fetched, content: "This message was deleted", deleted_at: new Date().toISOString() }
+            : realtime && (realtime.deleted_at || (realtime.revision ?? 0) > (fetched.revision ?? 0))
             ? { ...fetched, ...realtime }
             : fetched;
+          const confirmedPin = confirmedPinStateRef.current.get(fetched.id);
+          if (!confirmedPin) {
+            confirmedPinStateRef.current.set(fetched.id, {
+              pinned_at: base.pinned_at,
+              pinned_by: base.pinned_by,
+            });
+          }
+          return confirmedPin ? { ...base, ...confirmedPin } : base;
         });
         messagesRef.current = loadedMessages;
         messagesByIdRef.current = new Map(loadedMessages.map((message) => [message.id, message]));
@@ -368,8 +375,9 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
             );
           }
           if (message.deleted_at) deletedMessageIdsRef.current.add(message.id);
-          if (liveMessage && isCurrentRevision) {
-            messagesByIdRef.current.set(message.id, { ...liveMessage, ...message });
+          const existingMessage = liveMessage ?? messagesByIdRef.current.get(message.id);
+          if (isCurrentRevision) {
+            messagesByIdRef.current.set(message.id, { ...existingMessage, ...message });
           }
           const currentMessage = messagesRef.current.find((item) => item.id === message.id);
           if (currentMessage && (
