@@ -380,7 +380,7 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
             messagesByIdRef.current.set(message.id, { ...existingMessage, ...message });
           }
           const currentMessage = messagesRef.current.find((item) => item.id === message.id);
-          if (currentMessage && (
+          if (isCurrentRevision && currentMessage && (
             currentMessage.pinned_at !== message.pinned_at ||
             currentMessage.pinned_by !== message.pinned_by
           )) {
@@ -627,7 +627,12 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
         ? message.deleted_at || (returnedMessage && message.revision >= returnedMessage.revision)
           ? message
           : returnedMessage
-            ? { ...message, ...returnedMessage }
+            ? {
+                ...message,
+                content: returnedMessage.content,
+                edited_at: returnedMessage.edited_at,
+                revision: returnedMessage.revision,
+              }
             : { ...message, content: nextContent, edited_at: new Date().toISOString(), revision: message.revision + 1 }
         : message,
     ));
