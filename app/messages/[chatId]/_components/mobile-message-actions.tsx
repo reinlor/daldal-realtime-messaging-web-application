@@ -171,8 +171,9 @@ export function MobileMessageActions({
           <button
             type="button"
             onClick={() => {
+              const openedAtAtStart = overlay.openedAt;
               void overlay.actions.togglePin(!Boolean(message.pinned_at)).then((saved) => {
-                if (saved) dismiss(overlaySessionId);
+                if (saved) dismiss(openedAtAtStart);
               });
             }}
             className="flex min-w-16 flex-col items-center gap-1 rounded-xl px-3 py-2 text-xs text-foreground hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
