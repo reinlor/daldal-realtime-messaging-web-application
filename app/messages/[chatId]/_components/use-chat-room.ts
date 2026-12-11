@@ -74,6 +74,8 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const currentUserIdRef = useRef<string | null>(null);
   const messagesRef = useRef<ChatMessage[]>([]);
+  const messagesByIdRef = useRef(new Map<string, ChatMessage>());
+  const deletedMessageIdsRef = useRef(new Set<string>());
   const [isLoading, setIsLoading] = useState(true);
   const [sendError, setSendError] = useState("");
   const [reactionError, setReactionError] = useState("");
@@ -145,7 +147,8 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
 
   useEffect(() => {
     messagesRef.current = messages;
-  }, [messages]);
+    messagesByIdRef.current = messagesById;
+  }, [messages, messagesById]);
 
   useEffect(() => {
     if (currentUserId) void markUnreadMessagesRead();
@@ -198,6 +201,8 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
 
     async function initChat() {
       setIsLoading(true);
+      deletedMessageIdsRef.current = new Set();
+      messagesByIdRef.current = new Map();
       setSendError("");
       setReactionError("");
       setMessageActionError("");
@@ -236,6 +241,10 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
       } else {
         const loadedMessages = (data || []) as DBMessage[];
         messagesRef.current = loadedMessages;
+        messagesByIdRef.current = new Map(loadedMessages.map((message) => [message.id, message]));
+        deletedMessageIdsRef.current = new Set(
+          loadedMessages.filter((message) => Boolean(message.deleted_at)).map((message) => message.id),
+        );
         setMessages(loadedMessages);
         if (user) {
           await markUnreadMessagesRead();
@@ -316,6 +325,11 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
         },
         ({ new: updated }) => {
           const message = updated as DBMessage;
+          const liveMessage = messagesByIdRef.current.get(message.id);
+          if (message.deleted_at) deletedMessageIdsRef.current.add(message.id);
+          if (liveMessage) {
+            messagesByIdRef.current.set(message.id, { ...liveMessage, ...message });
+          }
           const currentMessage = messagesRef.current.find((item) => item.id === message.id);
           if (currentMessage && (
             currentMessage.pinned_at !== message.pinned_at ||
@@ -547,6 +561,15 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
             : { ...message, content: nextContent, edited_at: new Date().toISOString(), revision: message.revision + 1 }
         : message,
     ));
+    const editedMessage = messagesByIdRef.current.get(messageId);
+    if (editedMessage) {
+      messagesByIdRef.current.set(messageId, {
+        ...editedMessage,
+        content: returnedMessage?.content ?? nextContent,
+        edited_at: returnedMessage?.edited_at ?? new Date().toISOString(),
+        revision: returnedMessage?.revision ?? editedMessage.revision + 1,
+      });
+    }
     reconcileSearchResult({
       id: messageId,
       content: returnedMessage?.content ?? nextContent,
@@ -572,6 +595,15 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
         ? { ...message, content: "This message was deleted", deleted_at: new Date().toISOString() }
         : message,
     ));
+    deletedMessageIdsRef.current.add(messageId);
+    const deletedMessage = messagesByIdRef.current.get(messageId);
+    if (deletedMessage) {
+      messagesByIdRef.current.set(messageId, {
+        ...deletedMessage,
+        content: "This message was deleted",
+        deleted_at: new Date().toISOString(),
+      });
+    }
     reconcileSearchResult({
       id: messageId,
       content: "This message was deleted",
@@ -602,7 +634,26 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
       setMessageSearchError(error.message || "Could not search messages.");
       setSearchResults([]);
     } else {
-      setSearchResults((data || []) as DBMessage[]);
+      const reconciledResults = ((data || []) as DBMessage[]).flatMap((result) => {
+        if (deletedMessageIdsRef.current.has(result.id)) return [];
+        const liveMessage = messagesByIdRef.current.get(result.id);
+        if (!liveMessage) return [result];
+        if (liveMessage.deleted_at) return [];
+
+        const hasNewerRevision = liveMessage.revision > result.revision;
+        const hasNewerEdit = Boolean(liveMessage.edited_at) && (
+          !result.edited_at || new Date(liveMessage.edited_at!).getTime() > new Date(result.edited_at).getTime()
+        );
+        return hasNewerRevision || hasNewerEdit
+          ? [{
+            ...result,
+            content: liveMessage.content,
+            edited_at: liveMessage.edited_at,
+            revision: liveMessage.revision,
+          }]
+          : [result];
+      });
+      setSearchResults(reconciledResults);
     }
     setIsSearchingMessages(false);
   };
