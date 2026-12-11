@@ -22,6 +22,7 @@ import type { UseChatRoomResult } from "./use-chat-room";
 interface ChatSearchPanelProps {
   chat: UseChatRoomResult;
   onSelectMessage: (messageId: string) => void;
+  otherName: string;
 }
 
 function HighlightMatch({ text, query }: { text: string; query: string }) {
@@ -38,7 +39,7 @@ function HighlightMatch({ text, query }: { text: string; query: string }) {
   );
 }
 
-export function ChatSearchPanel({ chat, onSelectMessage }: ChatSearchPanelProps) {
+export function ChatSearchPanel({ chat, onSelectMessage, otherName }: ChatSearchPanelProps) {
   const [query, setQuery] = useState("");
   const [completedQuery, setCompletedQuery] = useState<string | null>(null);
   const searchRequestRef = useRef(0);
@@ -54,8 +55,8 @@ export function ChatSearchPanel({ chat, onSelectMessage }: ChatSearchPanelProps)
   };
 
   return (
-    <section aria-label="Search conversation" className="shrink-0 border-b border-border bg-card px-4 py-3 sm:px-8">
-      <form autoComplete="off" onSubmit={submitSearch} className="mx-auto flex w-full max-w-3xl items-center gap-2">
+    <section aria-label="Search conversation" className="flex min-h-0 flex-1 flex-col px-3 pb-4">
+      <form autoComplete="off" onSubmit={submitSearch} className="flex w-full items-center gap-2 py-3">
         <label htmlFor="message-search" className="sr-only">Search messages</label>
         <div className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-xl border border-input bg-background px-3 focus-within:ring-2 focus-within:ring-ring">
           <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -83,30 +84,29 @@ export function ChatSearchPanel({ chat, onSelectMessage }: ChatSearchPanelProps)
             </button>
           ) : null}
         </div>
-        <button type="submit" disabled={!query.trim() || chat.isSearchingMessages} className="h-10 rounded-xl bg-primary px-4 text-sm font-medium text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50">
-          {chat.isSearchingMessages ? "Searching..." : "Search"}
-        </button>
+        <button type="submit" aria-label="Search" disabled={!query.trim() || chat.isSearchingMessages} className="sr-only">Search</button>
       </form>
-      <div className="mx-auto mt-2 max-h-56 w-full max-w-3xl overflow-y-auto" aria-live="polite">
+      <p className="px-1 pb-2 text-xs text-muted-foreground" aria-live="polite">{chat.isSearchingMessages ? "Searching..." : completedQuery === query.trim() && query.trim() ? `${chat.searchResults.length} results` : "Type to search message history"}</p>
+      <div className="min-h-0 flex-1 overflow-y-auto custom-scrollbar px-1" aria-live="polite">
         {chat.messageSearchError ? (
           <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">{chat.messageSearchError}</p>
         ) : chat.isSearchingMessages ? (
           <p className="px-1 py-2 text-sm text-muted-foreground">Searching conversation history...</p>
         ) : query.trim() && completedQuery === query.trim() && chat.searchResults.length ? (
-          <ul className="space-y-1 rounded-2xl border border-border bg-card p-1.5 shadow-md">
+          <ul className="space-y-1.5">
             {chat.searchResults.map((message) => (
               <li key={message.id}>
-                <button type="button" onClick={() => onSelectMessage(message.id)} className="flex w-full cursor-pointer items-start justify-between gap-3 rounded-xl px-3 py-2.5 text-left transition-colors duration-150 hover:bg-primary/10 focus-visible:bg-primary/10 focus-visible:outline-none">
-                  <span className="line-clamp-2 min-w-0 flex-1 text-sm text-foreground"><HighlightMatch text={message.content} query={query} /></span>
-                  <time dateTime={message.created_at} className="shrink-0 pt-0.5 text-xs text-muted-foreground">{new Date(message.created_at).toLocaleDateString()}</time>
+                <button type="button" onClick={() => onSelectMessage(message.id)} className="w-full cursor-pointer rounded-xl p-3 text-left transition-colors hover:bg-accent/60 focus-visible:bg-accent/60 focus-visible:outline-none">
+                  <span className="mb-1.5 flex items-center gap-2"><span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-primary/15 text-[10px] font-semibold text-primary">{message.sender_id === chat.currentUserId ? "Y" : otherName.charAt(0).toUpperCase()}</span><span className="min-w-0 flex-1 truncate text-xs font-medium text-foreground">{message.sender_id === chat.currentUserId ? "You" : otherName}</span><time dateTime={message.created_at} className="shrink-0 text-[11px] text-muted-foreground">{new Date(message.created_at).toLocaleString()}</time></span>
+                  <span className="line-clamp-2 text-sm text-foreground"><HighlightMatch text={message.content} query={query} /></span>
                 </button>
               </li>
             ))}
           </ul>
         ) : query.trim() && completedQuery === query.trim() ? (
-          <p className="px-1 py-2 text-sm text-muted-foreground">No messages matched that search.</p>
+          <p className="px-1 py-2 text-center text-sm text-muted-foreground">No messages found for ‘{query.trim()}’</p>
         ) : (
-          <p className="px-1 py-2 text-sm text-muted-foreground">Search message text across the full conversation.</p>
+          <div className="flex h-full flex-col items-center justify-center gap-3 text-center text-sm text-muted-foreground"><Search className="size-8 opacity-50" /><p>Search for words or phrases in this chat</p></div>
         )}
       </div>
     </section>
