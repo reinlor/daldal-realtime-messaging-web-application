@@ -15,7 +15,7 @@
 "use client";
 
 import { Copy, Pencil, Pin, Reply, Trash2 } from "lucide-react";
-import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from "react";
 
 import { QUICK_REACTIONS, type ChatMessage, type QuickReaction, type ReactionGroup } from "./types";
 
@@ -58,33 +58,28 @@ export function MobileMessageActions({
   onReaction,
   onClearPicker,
 }: MobileMessageActionsProps) {
-  const [copyError, setCopyError] = useState<{ session: number; message: string } | null>(null);
-  const overlaySessionRef = useRef(0);
-  useEffect(() => {
-    overlaySessionRef.current += 1;
-  }, [overlay?.messageId]);
+  const [copyError, setCopyError] = useState<{ openedAt: number; message: string } | null>(null);
+  const dismiss = useCallback((targetOpenedAt?: number) => {
+    setOverlay((current) => {
+      if (!current || (targetOpenedAt !== undefined && current.openedAt !== targetOpenedAt)) return current;
+      setCopyError(null);
+      return null;
+    });
+  }, [setOverlay]);
   useEffect(() => {
     if (!overlay) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape" && !document.querySelector('[aria-modal="true"]')) {
-        dismiss(overlaySessionRef.current);
+        dismiss(overlay.openedAt);
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [overlay, setOverlay]);
+  }, [overlay, dismiss]);
 
   const message = overlay ? messages.find((item) => item.id === overlay.messageId) : null;
   if (!overlay || !message) return null;
-  const overlaySessionId = overlaySessionRef.current;
-  const dismiss = (sessionId = overlaySessionId) => {
-    setOverlay((current) => {
-      if (!current || overlaySessionRef.current !== sessionId || current.openedAt !== overlay.openedAt) return current;
-      overlaySessionRef.current += 1;
-      setCopyError(null);
-      return null;
-    });
-  };
+  const openedAt = overlay.openedAt;
 
   const pillWidth = QUICK_REACTIONS.length * 44 + (QUICK_REACTIONS.length - 1) * 2 + 10;
   const viewportWidth = typeof window === "undefined" ? 0 : window.innerWidth;
@@ -138,22 +133,22 @@ export function MobileMessageActions({
         className="fixed inset-x-3 z-50 hidden items-stretch justify-around rounded-2xl border border-border bg-card px-2 py-2 shadow-2xl [@media(hover:none)]:flex"
         style={{ bottom: "max(env(safe-area-inset-bottom), 0.75rem)" }}
       >
-        {copyError?.session === overlaySessionId ? <p role="alert" className="absolute bottom-full left-0 mb-2 w-full rounded-lg bg-destructive px-3 py-2 text-center text-xs text-destructive-foreground shadow-lg">{copyError.message}</p> : null}
+        {copyError?.openedAt === openedAt ? <p role="alert" className="absolute bottom-full left-0 mb-2 w-full rounded-lg bg-destructive px-3 py-2 text-center text-xs text-destructive-foreground shadow-lg">{copyError.message}</p> : null}
         <button
           type="button"
           onClick={() => {
-            const sessionAtStart = overlaySessionRef.current;
+            const sessionAtStart = openedAt;
             setCopyError(null);
             const clipboard = typeof navigator !== "undefined" ? navigator.clipboard : undefined;
             if (!clipboard?.writeText) {
-              if (overlaySessionRef.current === sessionAtStart) setCopyError({ session: overlaySessionId, message: "Clipboard access is unavailable. You can still select and copy this message." });
+              if (openedAt === sessionAtStart) setCopyError({ openedAt, message: "Clipboard access is unavailable. You can still select and copy this message." });
               return;
             }
             void clipboard.writeText(message.content).then(() => {
-              if (overlaySessionRef.current === sessionAtStart) dismiss(sessionAtStart);
+              if (openedAt === sessionAtStart) dismiss(sessionAtStart);
             }).catch((error: unknown) => {
               console.error("Could not copy message:", error);
-              if (overlaySessionRef.current === sessionAtStart) setCopyError({ session: overlaySessionId, message: "Could not copy this message. Check clipboard permissions and try again." });
+              if (openedAt === sessionAtStart) setCopyError({ openedAt, message: "Could not copy this message. Check clipboard permissions and try again." });
             });
           }}
           className="flex min-w-16 flex-col items-center gap-1 rounded-xl px-3 py-2 text-xs text-foreground hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
