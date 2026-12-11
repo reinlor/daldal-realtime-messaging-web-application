@@ -93,6 +93,7 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
   const pendingReactionKeysRef = useRef(new Set<string>());
   const editVersionsRef = useRef(new Map<string, number>());
   const pinMutationVersionsRef = useRef(new Map<string, number>());
+  const confirmedPinStateRef = useRef(new Map<string, { pinned_at: string | null; pinned_by: string | null }>());
   const markReadInFlightRef = useRef(false);
   const markReadPendingRef = useRef(false);
   const searchRequestRef = useRef(0);
@@ -201,6 +202,7 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
 
     async function initChat() {
       setIsLoading(true);
+      confirmedPinStateRef.current.clear();
       deletedMessageIdsRef.current = new Set();
       messagesByIdRef.current = new Map();
       setSendError("");
@@ -242,6 +244,10 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
         const loadedMessages = (data || []) as DBMessage[];
         messagesRef.current = loadedMessages;
         messagesByIdRef.current = new Map(loadedMessages.map((message) => [message.id, message]));
+        confirmedPinStateRef.current = new Map(loadedMessages.map((message) => [message.id, {
+          pinned_at: message.pinned_at,
+          pinned_by: message.pinned_by,
+        }]));
         deletedMessageIdsRef.current = new Set(
           loadedMessages.filter((message) => Boolean(message.deleted_at)).map((message) => message.id),
         );
@@ -291,6 +297,10 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
         },
         (payload) => {
           const newMessage = payload.new as DBMessage;
+          confirmedPinStateRef.current.set(newMessage.id, {
+            pinned_at: newMessage.pinned_at,
+            pinned_by: newMessage.pinned_by,
+          });
           const existing = messagesRef.current;
           const index = existing.findIndex((msg) => msg.id === newMessage.id);
           messagesRef.current = index === -1
@@ -325,6 +335,10 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
         },
         ({ new: updated }) => {
           const message = updated as DBMessage;
+          confirmedPinStateRef.current.set(message.id, {
+            pinned_at: message.pinned_at,
+            pinned_by: message.pinned_by,
+          });
           const liveMessage = messagesByIdRef.current.get(message.id);
           if (message.deleted_at) deletedMessageIdsRef.current.add(message.id);
           if (liveMessage) {
@@ -664,8 +678,6 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
     if (!message || message.deleted_at || Boolean(message.pinned_at) === isPinned) return false;
 
     setMessageActionError("");
-    const previousPin = message.pinned_at;
-    const previousPinner = message.pinned_by;
     const requestVersion = (pinMutationVersionsRef.current.get(messageId) ?? 0) + 1;
     pinMutationVersionsRef.current.set(messageId, requestVersion);
     const pinnedAt = isPinned ? new Date().toISOString() : null;
@@ -682,8 +694,12 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
       console.error("Failed to update pinned message:", error.message);
       setMessageActionError(error.message || "Could not update pinned message.");
       if (pinMutationVersionsRef.current.get(messageId) === requestVersion) {
+        const confirmedPin = confirmedPinStateRef.current.get(messageId) ?? {
+          pinned_at: null,
+          pinned_by: null,
+        };
         setMessages((current) => current.map((item) => item.id === messageId
-          ? { ...item, pinned_at: previousPin, pinned_by: previousPinner }
+          ? { ...item, ...confirmedPin }
           : item));
       }
       return false;
@@ -694,8 +710,9 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
         pinned_by: string | null;
       } | null;
       if (serverPin) {
+        confirmedPinStateRef.current.set(messageId, serverPin);
         setMessages((current) => current.map((item) => item.id === messageId
-          ? { ...item, pinned_at: serverPin.pinned_at, pinned_by: serverPin.pinned_by }
+          ? { ...item, ...serverPin }
           : item));
       }
     }
