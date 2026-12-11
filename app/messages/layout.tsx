@@ -109,6 +109,10 @@ function ChatsLayoutContent({ children }: { children: ReactNode }) {
           <Input
             id="chat-search"
             aria-label="Search conversations"
+            autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="off"
+            spellCheck={false}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search conversations"

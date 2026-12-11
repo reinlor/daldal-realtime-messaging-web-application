@@ -71,7 +71,7 @@ export function MessageComposer({
           </p>
         ) : null}
 
-        <form onSubmit={onSubmit} className="flex items-center gap-2">
+        <form autoComplete="off" onSubmit={onSubmit} className="flex items-center gap-2">
           <Button
             type="button"
             variant="secondary"
@@ -87,6 +87,10 @@ export function MessageComposer({
             <Input
               id="message-draft"
               aria-label="Write a message"
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="off"
+              spellCheck={false}
               value={draft}
               onChange={(e) => onDraftChange(e.target.value)}
               placeholder="Write a message..."

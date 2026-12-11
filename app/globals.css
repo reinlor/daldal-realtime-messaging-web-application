@@ -3,7 +3,11 @@
 @custom-variant dark (&:is(.dark *));
 
 :root {
+  color-scheme: light;
   --radius: 0.75rem;
+  --scrollbar-track: transparent;
+  --scrollbar-thumb: rgb(24 24 27 / 18%);
+  --scrollbar-thumb-hover: rgb(24 24 27 / 32%);
 
   /* Daldal brand color system */
   --daldal-primary: #fcd8e3;
@@ -51,6 +55,9 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
+    color-scheme: dark;
+    --scrollbar-thumb: rgb(255 255 255 / 16%);
+    --scrollbar-thumb-hover: rgb(255 255 255 / 28%);
     --daldal-primary: #e893b9;
     --daldal-primary-hover: #f1a7c8;
     --daldal-primary-active: #d977a4;
@@ -73,6 +80,9 @@
 }
 
 .dark {
+  color-scheme: dark;
+  --scrollbar-thumb: rgb(255 255 255 / 16%);
+  --scrollbar-thumb-hover: rgb(255 255 255 / 28%);
   --daldal-primary: #e893b9;
   --daldal-primary-hover: #f1a7c8;
   --daldal-primary-active: #d977a4;
@@ -129,11 +139,81 @@
 @layer base {
   * {
     border-color: var(--border);
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  }
+
+  *::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+  }
+
+  *::-webkit-scrollbar-thumb {
+    border: 1px solid transparent;
+    border-radius: 9999px;
+    background-color: var(--scrollbar-thumb);
+    background-clip: content-box;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background-color: var(--scrollbar-thumb-hover);
+  }
+
+  *::-webkit-scrollbar-button {
+    display: none;
   }
 
   body {
     background-color: var(--background);
     color: var(--foreground);
     font-family: var(--font-sans), Arial, Helvetica, sans-serif;
+  }
+
+  input:-webkit-autofill,
+  input:-webkit-autofill:hover,
+  input:-webkit-autofill:focus,
+  textarea:-webkit-autofill,
+  textarea:-webkit-autofill:hover,
+  textarea:-webkit-autofill:focus,
+  select:-webkit-autofill {
+    -webkit-box-shadow: 0 0 0 1000px var(--daldal-input-bg) inset !important;
+    box-shadow: 0 0 0 1000px var(--daldal-input-bg) inset !important;
+    -webkit-text-fill-color: var(--foreground) !important;
+    caret-color: var(--foreground) !important;
+    transition: background-color 9999s ease-in-out 0s;
+  }
+}
+
+@keyframes message-jump-pulse {
+  0% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgb(232 147 185 / 0%);
+  }
+  20% {
+    transform: scale(1.025);
+    box-shadow: 0 0 0 4px rgb(232 147 185 / 75%), 0 0 24px 5px rgb(232 147 185 / 30%);
+  }
+  55% {
+    transform: scale(1.01);
+    box-shadow: 0 0 0 2px rgb(232 147 185 / 45%), 0 0 16px 3px rgb(232 147 185 / 18%);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgb(232 147 185 / 0%);
+  }
+}
+
+.message-jump-pulse {
+  border-radius: 1rem;
+  animation: message-jump-pulse 1.8s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .message-jump-pulse {
+    animation-duration: 0.01ms;
   }
 }
