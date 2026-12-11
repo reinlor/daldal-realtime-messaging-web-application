@@ -27,6 +27,7 @@ const MESSAGE_ACTION_WINDOW_MS = 15 * 60 * 1000;
 
 interface MessageBubbleProps {
   message: ChatMessage;
+  isHighlighted: boolean;
   replyToMessage: ChatMessage | null;
   onReply: (messageId: string) => void;
   onJumpToMessage: (messageId: string) => void;
@@ -55,6 +56,7 @@ interface MessageBubbleProps {
 
 export function MessageBubble({
   message,
+  isHighlighted,
   replyToMessage,
   onReply,
   onJumpToMessage,
@@ -486,7 +488,8 @@ export function MessageBubble({
       }}
       onTouchCancel={() => { touchStartXRef.current = null; touchStartYRef.current = null; setIsTouching(false); setSwipeOffset(0); }}
       className={cn(
-        "relative flex items-end gap-2",
+        "relative flex items-end gap-2 rounded-xl transition-shadow duration-300",
+        isHighlighted ? "ring-2 ring-primary ring-offset-2 ring-offset-(--daldal-surface-soft)" : null,
         isSent ? "justify-end" : "justify-start",
         isNewGroup && index > 0 ? "mt-3" : null,
       )}
