@@ -191,22 +191,18 @@
 @keyframes message-jump-pulse {
   0% {
     transform: scale(1);
-    background-color: transparent;
     box-shadow: 0 0 0 0 rgb(232 147 185 / 0%);
   }
   20% {
     transform: scale(1.025);
-    background-color: rgb(232 147 185 / 20%);
     box-shadow: 0 0 0 4px rgb(232 147 185 / 75%), 0 0 24px 5px rgb(232 147 185 / 30%);
   }
   55% {
     transform: scale(1.01);
-    background-color: rgb(232 147 185 / 12%);
     box-shadow: 0 0 0 2px rgb(232 147 185 / 45%), 0 0 16px 3px rgb(232 147 185 / 18%);
   }
   100% {
     transform: scale(1);
-    background-color: transparent;
     box-shadow: 0 0 0 0 rgb(232 147 185 / 0%);
   }
 }
