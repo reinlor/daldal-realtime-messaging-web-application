@@ -245,17 +245,27 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
       if (error) {
         console.error("Failed to fetch messages:", error.message);
       } else {
-        const loadedMessages = (data || []) as DBMessage[];
+        const fetchedMessages = (data || []) as DBMessage[];
+        const loadedMessages = fetchedMessages.map((fetched) => {
+          const realtime = messagesByIdRef.current.get(fetched.id);
+          if (deletedMessageIdsRef.current.has(fetched.id) && !realtime?.deleted_at) {
+            return { ...fetched, content: "This message was deleted", deleted_at: new Date().toISOString() };
+          }
+          return realtime && (realtime.deleted_at || (realtime.revision ?? 0) > (fetched.revision ?? 0))
+            ? { ...fetched, ...realtime }
+            : fetched;
+        });
         messagesRef.current = loadedMessages;
         messagesByIdRef.current = new Map(loadedMessages.map((message) => [message.id, message]));
-        confirmedPinStateRef.current = new Map(loadedMessages.map((message) => [message.id, {
-          pinned_at: message.pinned_at,
-          pinned_by: message.pinned_by,
-        }]));
-        confirmedPinVersionsRef.current = new Map(loadedMessages.map((message) => [message.id, 0]));
-        deletedMessageIdsRef.current = new Set(
-          loadedMessages.filter((message) => Boolean(message.deleted_at)).map((message) => message.id),
-        );
+        confirmedPinStateRef.current = new Map(loadedMessages.map((message) => [message.id,
+          confirmedPinVersionsRef.current.has(message.id)
+            ? confirmedPinStateRef.current.get(message.id)!
+            : { pinned_at: message.pinned_at, pinned_by: message.pinned_by },
+        ]));
+        loadedMessages.forEach((message) => {
+          if (!confirmedPinVersionsRef.current.has(message.id)) confirmedPinVersionsRef.current.set(message.id, 0);
+          if (message.deleted_at) deletedMessageIdsRef.current.add(message.id);
+        });
         setMessages(loadedMessages);
         if (user) {
           await markUnreadMessagesRead();
@@ -515,10 +525,20 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
       setSendError(error.message || "Could not send message.");
     } else if (data) {
       const confirmed = data as DBMessage;
+      const pin = confirmedPinVersionsRef.current.has(messageId)
+        ? confirmedPinStateRef.current.get(messageId)
+        : null;
+      const acknowledged = { ...confirmed, ...(pin ?? {}) };
+      messagesByIdRef.current.set(messageId, acknowledged);
+      messagesRef.current = messagesRef.current.map((message) =>
+        message.id === messageId || message.client_id === messageId
+          ? { ...acknowledged, client_id: message.client_id ?? messageId, status: "sent" }
+          : message,
+      );
       setMessages((prev) => {
         return prev.map((msg) =>
           msg.id === messageId || msg.client_id === messageId
-            ? { ...confirmed, client_id: msg.client_id ?? messageId, status: "sent" }
+            ? { ...acknowledged, client_id: msg.client_id ?? messageId, status: "sent" }
             : msg,
         );
       });
@@ -538,9 +558,19 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
     }).select("*").single();
 
     const reconcileConfirmed = (confirmed: DBMessage) => {
+      const pin = confirmedPinVersionsRef.current.has(messageId)
+        ? confirmedPinStateRef.current.get(messageId)
+        : null;
+      const acknowledged = { ...confirmed, ...(pin ?? {}) };
+      messagesByIdRef.current.set(messageId, acknowledged);
+      messagesRef.current = messagesRef.current.map((message) =>
+        message.id === messageId || message.client_id === messageId
+          ? { ...acknowledged, client_id: message.client_id ?? messageId, status: "sent" }
+          : message,
+      );
       setMessages((current) => current.map((message) =>
         message.id === messageId || message.client_id === messageId
-          ? { ...confirmed, client_id: message.client_id ?? messageId, status: "sent" }
+          ? { ...acknowledged, client_id: message.client_id ?? messageId, status: "sent" }
           : message,
       ));
       setSendError("");
@@ -764,7 +794,7 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
           (confirmedPinVersionsRef.current.get(messageId) ?? 0) === readConfirmationVersion
         ) {
           const liveMessage = messagesByIdRef.current.get(messageId);
-          if (!liveMessage || (authoritativeMessage.revision ?? 0) >= (liveMessage.revision ?? 0)) {
+          if ((authoritativeMessage.revision ?? 0) >= (liveMessage?.revision ?? 0)) {
             const confirmedState = {
               pinned_at: authoritativeMessage.pinned_at,
               pinned_by: authoritativeMessage.pinned_by,
@@ -772,11 +802,11 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
             confirmedPinVersionsRef.current.set(messageId, readConfirmationVersion + 1);
             confirmedPinStateRef.current.set(messageId, confirmedState);
             if (liveMessage) {
-              messagesByIdRef.current.set(messageId, { ...liveMessage, ...authoritativeMessage });
+              messagesByIdRef.current.set(messageId, { ...liveMessage, ...confirmedState });
             }
             setMessages((current) => current.map((item) => item.id === messageId &&
               (authoritativeMessage.revision ?? 0) >= (item.revision ?? 0)
-              ? { ...item, ...authoritativeMessage }
+              ? { ...item, ...confirmedState }
               : item));
           }
         }
