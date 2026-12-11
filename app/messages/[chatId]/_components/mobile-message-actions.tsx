@@ -15,7 +15,7 @@
 "use client";
 
 import { Copy, Pencil, Pin, Reply, Trash2 } from "lucide-react";
-import { useEffect, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 
 import { QUICK_REACTIONS, type ChatMessage, type QuickReaction, type ReactionGroup } from "./types";
 
@@ -58,6 +58,7 @@ export function MobileMessageActions({
   onReaction,
   onClearPicker,
 }: MobileMessageActionsProps) {
+  const [copyError, setCopyError] = useState("");
   useEffect(() => {
     if (!overlay) return;
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -69,7 +70,7 @@ export function MobileMessageActions({
 
   const message = overlay ? messages.find((item) => item.id === overlay.messageId) : null;
   if (!overlay || !message) return null;
-  const dismiss = () => setOverlay(null);
+  const dismiss = () => { setCopyError(""); setOverlay(null); };
 
   const pillWidth = QUICK_REACTIONS.length * 44 + (QUICK_REACTIONS.length - 1) * 2 + 10;
   const viewportWidth = typeof window === "undefined" ? 0 : window.innerWidth;
@@ -123,12 +124,20 @@ export function MobileMessageActions({
         className="fixed inset-x-3 z-50 hidden items-stretch justify-around rounded-2xl border border-border bg-card px-2 py-2 shadow-2xl [@media(hover:none)]:flex"
         style={{ bottom: "max(env(safe-area-inset-bottom), 0.75rem)" }}
       >
+        {copyError ? <p role="alert" className="absolute bottom-full left-0 mb-2 w-full rounded-lg bg-destructive px-3 py-2 text-center text-xs text-destructive-foreground shadow-lg">{copyError}</p> : null}
         <button
           type="button"
           onClick={() => {
-            void navigator.clipboard.writeText(message.content).catch((error: unknown) => {
+            setCopyError("");
+            const clipboard = typeof navigator !== "undefined" ? navigator.clipboard : undefined;
+            if (!clipboard?.writeText) {
+              setCopyError("Clipboard access is unavailable. You can still select and copy this message.");
+              return;
+            }
+            void clipboard.writeText(message.content).then(dismiss).catch((error: unknown) => {
               console.error("Could not copy message:", error);
-            }).finally(dismiss);
+              setCopyError("Could not copy this message. Check clipboard permissions and try again.");
+            });
           }}
           className="flex min-w-16 flex-col items-center gap-1 rounded-xl px-3 py-2 text-xs text-foreground hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         >
