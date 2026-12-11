@@ -129,7 +129,7 @@ export function ChatSearchPanel({ chat, onSelectMessage, otherName, chatId }: Ch
               </li>
             ))}
           </ul>
-        ) : (query.trim() && completedQuery === query.trim()) || filtersActive ? (
+        ) : query.trim() ? completedQuery === query.trim() : filtersActive ? (
           <p className="px-1 py-2 text-center text-sm text-muted-foreground">No messages found for ‘{query.trim()}’</p>
         ) : (
           <div className="flex h-full flex-col items-center justify-center gap-3 text-center text-sm text-muted-foreground"><Search className="size-8 opacity-50" /><p>Search for words or phrases in this chat</p></div>
