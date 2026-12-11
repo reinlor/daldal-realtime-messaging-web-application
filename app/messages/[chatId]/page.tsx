@@ -14,7 +14,7 @@
 
 "use client";
 
-import { use, useState } from "react";
+import { use, useEffect, useRef, useState } from "react";
 
 import { useSidebar } from "@/context/SidebarContext";
 import { ChatHeader } from "./_components/chat-header";
@@ -33,6 +33,8 @@ export default function ChatRoomPage({ params }: ChatPageProps) {
   const [isInfoOpen, setIsInfoOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [longPressOverlay, setLongPressOverlay] = useState<LongPressOverlayState | null>(null);
+  const pendingSearchMessageIdRef = useRef<string | null>(null);
+  const [searchJumpVersion, setSearchJumpVersion] = useState(0);
   const activeChat = chats.find((item) => item.id === chatId) ?? null;
   const replyToMessage = chat.messagesById.get(chat.replyToMessageId ?? "") ?? null;
   const chatTitle = activeChat?.name ?? "Chat Room";
@@ -44,10 +46,17 @@ export default function ChatRoomPage({ params }: ChatPageProps) {
   const dismissLongPressOverlay = () => setLongPressOverlay(null);
   const jumpToSearchResult = (messageId: string) => {
     setIsSearchOpen(false);
-    requestAnimationFrame(() => {
-      document.getElementById(`message-${messageId}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
-    });
+    pendingSearchMessageIdRef.current = messageId;
+    setSearchJumpVersion((version) => version + 1);
   };
+
+  useEffect(() => {
+    const pendingMessageId = pendingSearchMessageIdRef.current;
+    if (!pendingMessageId || chat.isLoading) return;
+    const target = document.getElementById(`message-${pendingMessageId}`);
+    if (target) target.scrollIntoView({ behavior: "smooth", block: "center" });
+    pendingSearchMessageIdRef.current = null;
+  }, [chat.isLoading, chat.messages, searchJumpVersion]);
 
   return (
     <section className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-background">

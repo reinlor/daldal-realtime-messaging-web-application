@@ -25,7 +25,7 @@ export interface LongPressMessageActions {
   canPin: boolean;
   edit: () => void;
   delete: (trigger: HTMLButtonElement) => void;
-  togglePin: () => Promise<boolean>;
+  togglePin: (shouldPin: boolean) => Promise<boolean>;
 }
 
 export interface LongPressOverlayState {
@@ -136,7 +136,7 @@ export function MobileMessageActions({
           <button
             type="button"
             onClick={() => {
-              void overlay.actions.togglePin().then((saved) => {
+              void overlay.actions.togglePin(!Boolean(message.pinned_at)).then((saved) => {
                 if (saved) dismiss();
               });
             }}

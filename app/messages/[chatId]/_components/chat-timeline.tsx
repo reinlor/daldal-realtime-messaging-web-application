@@ -53,11 +53,12 @@ export function ChatTimeline({ chat, chatTitle, longPressOverlay, setLongPressOv
   };
 
   useEffect(() => {
+    if (chat.isLoading) return;
     if (lastMessageId && lastMessageId !== previousLastMessageId.current) {
       messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
     }
     previousLastMessageId.current = lastMessageId;
-  }, [lastMessageId]);
+  }, [chat.isLoading, lastMessageId]);
 
   useEffect(() => () => {
     if (highlightTimeoutRef.current) clearTimeout(highlightTimeoutRef.current);

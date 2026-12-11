@@ -209,7 +209,7 @@ export function MessageBubble({
           setIsMoreMenuOpen(false);
           setIsDeleteConfirmationOpen(true);
         },
-        togglePin: () => setMessagePinned(message.id, !message.pinned_at),
+        togglePin: (shouldPin) => setMessagePinned(message.id, shouldPin),
       });
       longPressTimeoutRef.current = null;
     }, 450);

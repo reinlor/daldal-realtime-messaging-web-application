@@ -15,7 +15,7 @@
 "use client";
 
 import { Search, X } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 
 import type { UseChatRoomResult } from "./use-chat-room";
 
@@ -26,10 +26,17 @@ interface ChatSearchPanelProps {
 
 export function ChatSearchPanel({ chat, onSelectMessage }: ChatSearchPanelProps) {
   const [query, setQuery] = useState("");
+  const [completedQuery, setCompletedQuery] = useState<string | null>(null);
+  const searchRequestRef = useRef(0);
 
-  const submitSearch = (event: FormEvent<HTMLFormElement>) => {
+  const submitSearch = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    void chat.searchMessages(query);
+    const normalizedQuery = query.trim();
+    if (!normalizedQuery) return;
+    const requestId = ++searchRequestRef.current;
+    setCompletedQuery(null);
+    await chat.searchMessages(normalizedQuery);
+    if (searchRequestRef.current === requestId) setCompletedQuery(normalizedQuery);
   };
 
   return (
@@ -44,6 +51,8 @@ export function ChatSearchPanel({ chat, onSelectMessage }: ChatSearchPanelProps)
             value={query}
             onChange={(event) => {
               setQuery(event.target.value);
+              searchRequestRef.current += 1;
+              setCompletedQuery(null);
               void chat.searchMessages("");
             }}
             placeholder="Search this conversation..."
@@ -51,7 +60,7 @@ export function ChatSearchPanel({ chat, onSelectMessage }: ChatSearchPanelProps)
             className="h-full min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
           />
           {query ? (
-            <button type="button" aria-label="Clear search" onClick={() => { setQuery(""); void chat.searchMessages(""); }} className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground">
+            <button type="button" aria-label="Clear search" onClick={() => { setQuery(""); searchRequestRef.current += 1; setCompletedQuery(null); void chat.searchMessages(""); }} className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground">
               <X className="size-4" aria-hidden="true" />
             </button>
           ) : null}
@@ -65,7 +74,7 @@ export function ChatSearchPanel({ chat, onSelectMessage }: ChatSearchPanelProps)
           <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">{chat.messageSearchError}</p>
         ) : chat.isSearchingMessages ? (
           <p className="px-1 py-2 text-sm text-muted-foreground">Searching conversation history...</p>
-        ) : query.trim() ? chat.searchResults.length ? (
+        ) : query.trim() && completedQuery === query.trim() && chat.searchResults.length ? (
           <ul className="divide-y divide-border rounded-xl border border-border bg-background">
             {chat.searchResults.map((message) => (
               <li key={message.id}>
@@ -76,7 +85,7 @@ export function ChatSearchPanel({ chat, onSelectMessage }: ChatSearchPanelProps)
               </li>
             ))}
           </ul>
-        ) : (
+        ) : query.trim() && completedQuery === query.trim() ? (
           <p className="px-1 py-2 text-sm text-muted-foreground">No messages matched that search.</p>
         ) : (
           <p className="px-1 py-2 text-sm text-muted-foreground">Search message text across the full conversation.</p>
