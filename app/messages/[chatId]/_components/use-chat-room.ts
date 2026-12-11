@@ -342,7 +342,9 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
           const liveMessage = messagesByIdRef.current.get(message.id);
           if (message.deleted_at) deletedMessageIdsRef.current.add(message.id);
           if (liveMessage) {
-            messagesByIdRef.current.set(message.id, { ...liveMessage, ...message });
+            if ((message.revision ?? 0) >= (liveMessage.revision ?? 0)) {
+              messagesByIdRef.current.set(message.id, { ...liveMessage, ...message });
+            }
           }
           const currentMessage = messagesRef.current.find((item) => item.id === message.id);
           if (currentMessage && (
