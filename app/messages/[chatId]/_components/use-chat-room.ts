@@ -31,6 +31,7 @@ export interface UseChatRoomResult {
   searchResults: ChatMessage[];
   isSearchingMessages: boolean;
   messageSearchError: string;
+  invalidateMessageSearch: () => void;
   searchMessages: (query: string, sender?: "all" | "you" | "them", createdAfter?: string | null) => Promise<void>;
   setMessagePinned: (messageId: string, isPinned: boolean) => Promise<boolean>;
   messagesById: Map<string, ChatMessage>;
@@ -688,6 +689,12 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
     return true;
   };
 
+  const invalidateMessageSearch = () => {
+    searchRequestRef.current += 1;
+    setIsSearchingMessages(false);
+    setMessageSearchError("");
+  };
+
   const searchMessages = async (query: string, sender: "all" | "you" | "them" = "all", createdAfter: string | null = null) => {
     const requestId = ++searchRequestRef.current;
     const normalizedQuery = query.trim();
@@ -926,6 +933,7 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
     searchResults,
     isSearchingMessages,
     messageSearchError,
+    invalidateMessageSearch,
     searchMessages,
     setMessagePinned,
     messagesById,

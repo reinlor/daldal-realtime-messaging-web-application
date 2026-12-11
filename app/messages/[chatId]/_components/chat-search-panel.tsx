@@ -43,6 +43,7 @@ function HighlightMatch({ text, query }: { text: string; query: string }) {
 export function ChatSearchPanel({ chat, onSelectMessage, otherName, chatId }: ChatSearchPanelProps) {
   const [query, setQuery] = useState("");
   const [completedQuery, setCompletedQuery] = useState<string | null>(null);
+  const [activeSearchQuery, setActiveSearchQuery] = useState<string | null>(null);
   const [sender, setSender] = useState("all");
   const [dateRange, setDateRange] = useState("any");
   const [cutoff, setCutoff] = useState<number | null>(null);
@@ -52,6 +53,7 @@ export function ChatSearchPanel({ chat, onSelectMessage, otherName, chatId }: Ch
     const normalized = text.trim();
     if (!normalized) return;
     const requestId = ++searchRequestRef.current;
+    setActiveSearchQuery(normalized);
     setCompletedQuery(null);
     await chat.searchMessages(normalized, nextSender === "you" ? "you" : nextSender === "other" ? "them" : "all", nextCutoff === null ? null : new Date(nextCutoff).toISOString());
     if (searchRequestRef.current === requestId) setCompletedQuery(normalized);
@@ -89,6 +91,8 @@ export function ChatSearchPanel({ chat, onSelectMessage, otherName, chatId }: Ch
               setQuery(event.target.value);
               searchRequestRef.current += 1;
               setCompletedQuery(null);
+              setActiveSearchQuery(null);
+              chat.invalidateMessageSearch();
               if (!event.target.value.trim()) void chat.searchMessages("");
             }}
             placeholder="Search this conversation..."
@@ -110,7 +114,7 @@ export function ChatSearchPanel({ chat, onSelectMessage, otherName, chatId }: Ch
       </div>
       <p className="px-1 pb-2 text-xs text-muted-foreground" aria-live="polite">{chat.isSearchingMessages ? "Searching..." : completedQuery === query.trim() && query.trim() ? `${results.length} results` : filtersActive ? `${results.length} matching messages` : "Type to search message history"}</p>
       <div className="min-h-0 flex-1 overflow-y-auto custom-scrollbar px-1" aria-live="polite">
-        {Boolean(query.trim()) && chat.messageSearchError ? (
+        {Boolean(query.trim()) && activeSearchQuery === query.trim() && chat.messageSearchError ? (
           <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">{chat.messageSearchError}</p>
         ) : chat.isSearchingMessages ? (
           <p className="px-1 py-2 text-sm text-muted-foreground">Searching conversation history...</p>
