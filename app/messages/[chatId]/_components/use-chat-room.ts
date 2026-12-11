@@ -487,7 +487,6 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
       reply_to_message_id: capturedReplyToMessageId,
       pinned_at: null,
       pinned_by: null,
-      pin_revision: 0,
       status: "sending",
     };
 

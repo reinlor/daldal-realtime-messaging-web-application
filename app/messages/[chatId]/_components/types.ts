@@ -27,7 +27,6 @@ export interface DBMessage {
   reply_to_message_id: string | null;
   pinned_at: string | null;
   pinned_by: string | null;
-  pin_revision: number;
 }
 
 export type MessageDeliveryStatus = "sending" | "sent" | "failed";
