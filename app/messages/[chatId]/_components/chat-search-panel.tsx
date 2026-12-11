@@ -104,7 +104,7 @@ export function ChatSearchPanel({ chat, onSelectMessage, otherName, chatId }: Ch
       </div>
       <p className="px-1 pb-2 text-xs text-muted-foreground" aria-live="polite">{chat.isSearchingMessages ? "Searching..." : completedQuery === query.trim() && query.trim() ? `${results.length} results` : filtersActive ? `${results.length} matching messages` : "Type to search message history"}</p>
       <div className="min-h-0 flex-1 overflow-y-auto custom-scrollbar px-1" aria-live="polite">
-        {chat.messageSearchError ? (
+        {Boolean(query.trim()) && chat.messageSearchError ? (
           <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">{chat.messageSearchError}</p>
         ) : chat.isSearchingMessages ? (
           <p className="px-1 py-2 text-sm text-muted-foreground">Searching conversation history...</p>
