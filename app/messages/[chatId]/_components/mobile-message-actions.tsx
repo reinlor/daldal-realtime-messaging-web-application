@@ -34,6 +34,7 @@ export interface LongPressOverlayState {
   left: number;
   width: number;
   actions: LongPressMessageActions;
+  openedAt: number;
 }
 
 interface MobileMessageActionsProps {
@@ -81,13 +82,14 @@ export function MobileMessageActions({
       <button
         type="button"
         aria-label="Dismiss message actions"
-        onClick={dismiss}
+        onClick={() => { if (performance.now() - overlay.openedAt >= 300) dismiss(); }}
         className="fixed inset-0 z-40 hidden bg-black/20 [@media(hover:none)]:block"
       />
       {!message.deleted_at ? (
         <div
           role="group"
           aria-label="Quick reactions"
+          onClick={(event) => event.stopPropagation()}
           className="fixed z-50 hidden max-w-[calc(100vw-1rem)] items-center gap-0.5 rounded-full border border-border bg-card p-1 shadow-xl [@media(hover:none)]:flex"
           style={{ top: Math.max(8, overlay.top - 48), left: pillLeft }}
         >
@@ -117,6 +119,7 @@ export function MobileMessageActions({
       <div
         role="toolbar"
         aria-label="Message actions"
+        onClick={(event) => event.stopPropagation()}
         className="fixed inset-x-3 z-50 hidden items-stretch justify-around rounded-2xl border border-border bg-card px-2 py-2 shadow-2xl [@media(hover:none)]:flex"
         style={{ bottom: "max(env(safe-area-inset-bottom), 0.75rem)" }}
       >

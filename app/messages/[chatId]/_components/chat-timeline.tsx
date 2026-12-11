@@ -97,7 +97,7 @@ export function ChatTimeline({ chat, chatTitle, longPressOverlay, setLongPressOv
             isLongPressActive={longPressOverlay?.messageId === message.id}
             onLongPressStart={(messageId, rect, actions) => {
               chat.setActiveReactionPicker(null);
-              setLongPressOverlay({ messageId, top: rect.top, left: rect.left, width: rect.width, actions });
+              setLongPressOverlay({ messageId, top: rect.top, left: rect.left, width: rect.width, actions, openedAt: performance.now() });
             }}
             onDismissLongPress={onDismissLongPress}
           />
