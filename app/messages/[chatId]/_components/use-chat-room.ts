@@ -344,8 +344,10 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
         },
         ({ new: updated }) => {
           const message = updated as DBMessage;
+          const liveMessage = messagesByIdRef.current.get(message.id);
+          const isCurrentRevision = !liveMessage || (message.revision ?? 0) >= (liveMessage.revision ?? 0);
           const confirmedPin = confirmedPinStateRef.current.get(message.id);
-          if (!confirmedPin || confirmedPin.pinned_at !== message.pinned_at || confirmedPin.pinned_by !== message.pinned_by) {
+          if (isCurrentRevision && (!confirmedPin || confirmedPin.pinned_at !== message.pinned_at || confirmedPin.pinned_by !== message.pinned_by)) {
             confirmedPinStateRef.current.set(message.id, {
               pinned_at: message.pinned_at,
               pinned_by: message.pinned_by,
@@ -355,12 +357,9 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
               (confirmedPinVersionsRef.current.get(message.id) ?? 0) + 1,
             );
           }
-          const liveMessage = messagesByIdRef.current.get(message.id);
           if (message.deleted_at) deletedMessageIdsRef.current.add(message.id);
-          if (liveMessage) {
-            if ((message.revision ?? 0) >= (liveMessage.revision ?? 0)) {
-              messagesByIdRef.current.set(message.id, { ...liveMessage, ...message });
-            }
+          if (liveMessage && isCurrentRevision) {
+            messagesByIdRef.current.set(message.id, { ...liveMessage, ...message });
           }
           const currentMessage = messagesRef.current.find((item) => item.id === message.id);
           if (currentMessage && (
@@ -375,6 +374,7 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
           reconcileSearchResult(message);
           setMessages((prev) => prev.map((item) => {
             if (item.id !== message.id) return item;
+            if ((message.revision ?? 0) < (item.revision ?? 0)) return item;
 
             const newerDelete = Boolean(message.deleted_at) && (
               !item.deleted_at || message.deleted_at! > item.deleted_at
@@ -739,15 +739,47 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
     } | null;
     if (serverPin) {
       const latestConfirmationVersion = confirmedPinVersionsRef.current.get(messageId) ?? 0;
-      const confirmationVersion = latestConfirmationVersion + 1;
-      confirmedPinVersionsRef.current.set(messageId, confirmationVersion);
       if (latestConfirmationVersion === confirmationVersionAtRequestStart) {
+        confirmedPinVersionsRef.current.set(messageId, latestConfirmationVersion + 1);
         confirmedPinStateRef.current.set(messageId, serverPin);
-      }
-      if (pinMutationVersionsRef.current.get(messageId) === requestVersion) {
-        setMessages((current) => current.map((item) => item.id === messageId
-          ? { ...item, ...serverPin }
-          : item));
+        if (pinMutationVersionsRef.current.get(messageId) === requestVersion) {
+          const liveMessage = messagesByIdRef.current.get(messageId);
+          if (liveMessage) messagesByIdRef.current.set(messageId, { ...liveMessage, ...serverPin });
+          setMessages((current) => current.map((item) => item.id === messageId
+            ? { ...item, ...serverPin }
+            : item));
+        }
+      } else if (pinMutationVersionsRef.current.get(messageId) === requestVersion) {
+        const readConfirmationVersion = confirmedPinVersionsRef.current.get(messageId) ?? 0;
+        const { data: authoritativeMessage, error: readError } = await supabase
+          .from("messages")
+          .select("pinned_at, pinned_by, revision")
+          .eq("id", messageId)
+          .maybeSingle();
+        if (readError) {
+          console.error("Failed to reconcile pinned message:", readError.message);
+        } else if (
+          authoritativeMessage &&
+          pinMutationVersionsRef.current.get(messageId) === requestVersion &&
+          (confirmedPinVersionsRef.current.get(messageId) ?? 0) === readConfirmationVersion
+        ) {
+          const liveMessage = messagesByIdRef.current.get(messageId);
+          if (!liveMessage || (authoritativeMessage.revision ?? 0) >= (liveMessage.revision ?? 0)) {
+            const confirmedState = {
+              pinned_at: authoritativeMessage.pinned_at,
+              pinned_by: authoritativeMessage.pinned_by,
+            };
+            confirmedPinVersionsRef.current.set(messageId, readConfirmationVersion + 1);
+            confirmedPinStateRef.current.set(messageId, confirmedState);
+            if (liveMessage) {
+              messagesByIdRef.current.set(messageId, { ...liveMessage, ...authoritativeMessage });
+            }
+            setMessages((current) => current.map((item) => item.id === messageId &&
+              (authoritativeMessage.revision ?? 0) >= (item.revision ?? 0)
+              ? { ...item, ...authoritativeMessage }
+              : item));
+          }
+        }
       }
     }
     return true;
