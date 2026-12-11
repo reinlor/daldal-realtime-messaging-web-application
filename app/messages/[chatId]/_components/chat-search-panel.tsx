@@ -23,6 +23,7 @@ interface ChatSearchPanelProps {
   chat: UseChatRoomResult;
   onSelectMessage: (messageId: string) => void;
   otherName: string;
+  chatId: string;
 }
 
 function HighlightMatch({ text, query }: { text: string; query: string }) {
@@ -39,10 +40,20 @@ function HighlightMatch({ text, query }: { text: string; query: string }) {
   );
 }
 
-export function ChatSearchPanel({ chat, onSelectMessage, otherName }: ChatSearchPanelProps) {
+export function ChatSearchPanel({ chat, onSelectMessage, otherName, chatId }: ChatSearchPanelProps) {
   const [query, setQuery] = useState("");
   const [completedQuery, setCompletedQuery] = useState<string | null>(null);
+  const [sender, setSender] = useState("all");
+  const [dateRange, setDateRange] = useState("any");
+  const [cutoff, setCutoff] = useState<number | null>(null);
   const searchRequestRef = useRef(0);
+
+  const baseResults = query.trim() ? chat.searchResults : chat.messages;
+  const results = baseResults.filter((message) =>
+    (sender === "all" || (sender === "you" ? message.sender_id === chat.currentUserId : message.sender_id !== chat.currentUserId)) &&
+    (cutoff === null || new Date(message.created_at).getTime() >= cutoff),
+  );
+  const filtersActive = sender !== "all" || dateRange !== "any";
 
   const submitSearch = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -86,15 +97,20 @@ export function ChatSearchPanel({ chat, onSelectMessage, otherName }: ChatSearch
         </div>
         <button type="submit" aria-label="Search" disabled={!query.trim() || chat.isSearchingMessages} className="sr-only">Search</button>
       </form>
-      <p className="px-1 pb-2 text-xs text-muted-foreground" aria-live="polite">{chat.isSearchingMessages ? "Searching..." : completedQuery === query.trim() && query.trim() ? `${chat.searchResults.length} results` : "Type to search message history"}</p>
+      <div className="flex flex-wrap items-center gap-1.5 pb-2">
+        {[ ["all", "All"], ["you", "You"], ["other", otherName] ].map(([value, label]) => <button key={value} type="button" onClick={() => setSender(value)} className={`rounded-full px-2.5 py-1 text-xs ${sender === value ? "bg-primary/15 text-primary" : "bg-accent text-muted-foreground"}`}>{label}</button>)}
+        <select aria-label="Filter by date" value={dateRange} onChange={(event) => { const value = event.target.value; setDateRange(value); const now = Date.now(); setCutoff(value === "today" ? new Date().setHours(0, 0, 0, 0) : value === "7" ? now - 7 * 86400000 : value === "30" ? now - 30 * 86400000 : null); }} className="h-7 rounded-lg border border-border bg-background px-2 text-xs text-foreground"><option value="any">Any time</option><option value="today">Today</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option></select>
+        {filtersActive ? <button type="button" onClick={() => { setSender("all"); setDateRange("any"); setCutoff(null); }} className="ml-auto text-xs text-primary hover:underline">Clear filters</button> : null}
+      </div>
+      <p className="px-1 pb-2 text-xs text-muted-foreground" aria-live="polite">{chat.isSearchingMessages ? "Searching..." : completedQuery === query.trim() && query.trim() ? `${results.length} results` : filtersActive ? `${results.length} matching messages` : "Type to search message history"}</p>
       <div className="min-h-0 flex-1 overflow-y-auto custom-scrollbar px-1" aria-live="polite">
         {chat.messageSearchError ? (
           <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">{chat.messageSearchError}</p>
         ) : chat.isSearchingMessages ? (
           <p className="px-1 py-2 text-sm text-muted-foreground">Searching conversation history...</p>
-        ) : query.trim() && completedQuery === query.trim() && chat.searchResults.length ? (
+        ) : (query.trim() ? completedQuery === query.trim() : filtersActive) && results.length ? (
           <ul className="space-y-1.5">
-            {chat.searchResults.map((message) => (
+            {results.map((message) => (
               <li key={message.id}>
                 <button type="button" onClick={() => onSelectMessage(message.id)} className="w-full cursor-pointer rounded-xl p-3 text-left transition-colors hover:bg-accent/60 focus-visible:bg-accent/60 focus-visible:outline-none">
                   <span className="mb-1.5 flex items-center gap-2"><span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-primary/15 text-[10px] font-semibold text-primary">{message.sender_id === chat.currentUserId ? "Y" : otherName.charAt(0).toUpperCase()}</span><span className="min-w-0 flex-1 truncate text-xs font-medium text-foreground">{message.sender_id === chat.currentUserId ? "You" : otherName}</span><time dateTime={message.created_at} className="shrink-0 text-[11px] text-muted-foreground">{new Date(message.created_at).toLocaleString()}</time></span>
@@ -103,7 +119,7 @@ export function ChatSearchPanel({ chat, onSelectMessage, otherName }: ChatSearch
               </li>
             ))}
           </ul>
-        ) : query.trim() && completedQuery === query.trim() ? (
+        ) : (query.trim() && completedQuery === query.trim()) || filtersActive ? (
           <p className="px-1 py-2 text-center text-sm text-muted-foreground">No messages found for ‘{query.trim()}’</p>
         ) : (
           <div className="flex h-full flex-col items-center justify-center gap-3 text-center text-sm text-muted-foreground"><Search className="size-8 opacity-50" /><p>Search for words or phrases in this chat</p></div>

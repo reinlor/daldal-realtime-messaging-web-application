@@ -69,7 +69,7 @@ export function ConversationInfoSheet({
           {view === "info" ? <SheetDescription>Details for this Daldal conversation.</SheetDescription> : null}
         </SheetHeader>
 
-        {view === "search" ? <ChatSearchPanel chat={chat} onSelectMessage={onSelectMessage} otherName={chatTitle} /> : <>
+        {view === "search" ? <ChatSearchPanel key={chatId} chat={chat} onSelectMessage={onSelectMessage} otherName={chatTitle} chatId={chatId} /> : <>
 
         <div className="mt-6 flex flex-col items-center gap-3 text-center">
           <span className="relative">
