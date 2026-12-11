@@ -23,6 +23,7 @@ import { ChatTimeline } from "./_components/chat-timeline";
 import { ConversationInfoSheet } from "./_components/conversation-info-sheet";
 import { MessageComposer } from "./_components/message-composer";
 import { useChatRoom } from "./_components/use-chat-room";
+import { jumpToChatMessage } from "./_components/message-navigation";
 import { formatLastSeen, type ChatPageProps } from "./_components/types";
 import type { LongPressOverlayState } from "./_components/mobile-message-actions";
 
@@ -53,8 +54,7 @@ export default function ChatRoomPage({ params }: ChatPageProps) {
   useEffect(() => {
     const pendingMessageId = pendingSearchMessageIdRef.current;
     if (!pendingMessageId || chat.isLoading) return;
-    const target = document.getElementById(`message-${pendingMessageId}`);
-    if (target) target.scrollIntoView({ behavior: "smooth", block: "center" });
+    jumpToChatMessage(pendingMessageId);
     pendingSearchMessageIdRef.current = null;
   }, [chat.isLoading, chat.messages, searchJumpVersion]);
 

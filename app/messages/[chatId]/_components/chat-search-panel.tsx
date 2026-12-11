@@ -24,6 +24,20 @@ interface ChatSearchPanelProps {
   onSelectMessage: (messageId: string) => void;
 }
 
+function HighlightMatch({ text, query }: { text: string; query: string }) {
+  const match = query.trim();
+  const index = text.toLocaleLowerCase().indexOf(match.toLocaleLowerCase());
+  if (!match || index < 0) return text;
+
+  return (
+    <>
+      {text.slice(0, index)}
+      <mark className="rounded bg-primary/25 font-semibold text-foreground">{text.slice(index, index + match.length)}</mark>
+      {text.slice(index + match.length)}
+    </>
+  );
+}
+
 export function ChatSearchPanel({ chat, onSelectMessage }: ChatSearchPanelProps) {
   const [query, setQuery] = useState("");
   const [completedQuery, setCompletedQuery] = useState<string | null>(null);
@@ -47,7 +61,7 @@ export function ChatSearchPanel({ chat, onSelectMessage }: ChatSearchPanelProps)
           <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
           <input
             id="message-search"
-            type="search"
+            type="text"
             value={query}
             onChange={(event) => {
               setQuery(event.target.value);
@@ -75,11 +89,11 @@ export function ChatSearchPanel({ chat, onSelectMessage }: ChatSearchPanelProps)
         ) : chat.isSearchingMessages ? (
           <p className="px-1 py-2 text-sm text-muted-foreground">Searching conversation history...</p>
         ) : query.trim() && completedQuery === query.trim() && chat.searchResults.length ? (
-          <ul className="divide-y divide-border rounded-xl border border-border bg-background">
+          <ul className="space-y-1 rounded-2xl border border-border bg-card p-1.5 shadow-md">
             {chat.searchResults.map((message) => (
               <li key={message.id}>
-                <button type="button" onClick={() => onSelectMessage(message.id)} className="flex w-full items-start justify-between gap-3 px-3 py-2.5 text-left hover:bg-accent focus-visible:bg-accent focus-visible:outline-none">
-                  <span className="line-clamp-2 min-w-0 flex-1 text-sm text-foreground">{message.content}</span>
+                <button type="button" onClick={() => onSelectMessage(message.id)} className="flex w-full cursor-pointer items-start justify-between gap-3 rounded-xl px-3 py-2.5 text-left transition-colors duration-150 hover:bg-primary/10 focus-visible:bg-primary/10 focus-visible:outline-none">
+                  <span className="line-clamp-2 min-w-0 flex-1 text-sm text-foreground"><HighlightMatch text={message.content} query={query} /></span>
                   <time dateTime={message.created_at} className="shrink-0 pt-0.5 text-xs text-muted-foreground">{new Date(message.created_at).toLocaleDateString()}</time>
                 </button>
               </li>

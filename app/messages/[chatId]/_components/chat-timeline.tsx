@@ -14,7 +14,7 @@
 
 "use client";
 
-import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useRef, type Dispatch, type SetStateAction } from "react";
 import { AlertCircle, MessageSquareHeart } from "lucide-react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -22,6 +22,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { MessageBubble } from "./message-bubble";
 import { MobileMessageActions, type LongPressOverlayState } from "./mobile-message-actions";
 import { PinnedMessages } from "./pinned-messages";
+import { jumpToChatMessage } from "./message-navigation";
 import type { UseChatRoomResult } from "./use-chat-room";
 
 interface ChatTimelineProps {
@@ -34,8 +35,6 @@ interface ChatTimelineProps {
 
 export function ChatTimeline({ chat, chatTitle, longPressOverlay, setLongPressOverlay, onDismissLongPress }: ChatTimelineProps) {
   const messagesEndRef = useRef<HTMLDivElement>(null);
-  const [highlightedMessageId, setHighlightedMessageId] = useState<string | null>(null);
-  const highlightTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastMessageId = chat.messages.at(-1)?.id;
   const previousLastMessageId = useRef<string | undefined>(undefined);
   const pinnedMessages = chat.messages
@@ -45,12 +44,7 @@ export function ChatTimeline({ chat, chatTitle, longPressOverlay, setLongPressOv
       const leftPinnedAt = new Date(left.pinned_at ?? left.created_at).getTime();
       return rightPinnedAt - leftPinnedAt || right.created_at.localeCompare(left.created_at);
     });
-  const jumpToMessage = (messageId: string) => {
-    document.getElementById(`message-${messageId}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
-    setHighlightedMessageId(messageId);
-    if (highlightTimeoutRef.current) clearTimeout(highlightTimeoutRef.current);
-    highlightTimeoutRef.current = setTimeout(() => setHighlightedMessageId(null), 1800);
-  };
+  const jumpToMessage = jumpToChatMessage;
 
   useEffect(() => {
     if (chat.isLoading) return;
@@ -59,10 +53,6 @@ export function ChatTimeline({ chat, chatTitle, longPressOverlay, setLongPressOv
     }
     previousLastMessageId.current = lastMessageId;
   }, [chat.isLoading, lastMessageId]);
-
-  useEffect(() => () => {
-    if (highlightTimeoutRef.current) clearTimeout(highlightTimeoutRef.current);
-  }, []);
 
   return (
     <section aria-label="Messages" aria-busy={chat.isLoading || undefined} className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto bg-(--daldal-surface-soft) px-4 py-6 sm:px-8">
@@ -86,7 +76,6 @@ export function ChatTimeline({ chat, chatTitle, longPressOverlay, setLongPressOv
           <MessageBubble
             key={message.client_id ?? message.id}
             message={message}
-            isHighlighted={highlightedMessageId === message.id}
             index={index}
             replyToMessage={message.reply_to_message_id ? chat.messagesById.get(message.reply_to_message_id) ?? null : null}
             onReply={chat.setReplyToMessageId}

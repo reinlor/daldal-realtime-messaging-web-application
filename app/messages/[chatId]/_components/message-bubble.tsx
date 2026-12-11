@@ -27,7 +27,6 @@ const MESSAGE_ACTION_WINDOW_MS = 15 * 60 * 1000;
 
 interface MessageBubbleProps {
   message: ChatMessage;
-  isHighlighted: boolean;
   replyToMessage: ChatMessage | null;
   onReply: (messageId: string) => void;
   onJumpToMessage: (messageId: string) => void;
@@ -56,7 +55,6 @@ interface MessageBubbleProps {
 
 export function MessageBubble({
   message,
-  isHighlighted,
   replyToMessage,
   onReply,
   onJumpToMessage,
@@ -455,6 +453,11 @@ export function MessageBubble({
   return (
     <article
       id={`message-${message.id}`}
+      className={cn(
+        "scroll-mt-20 relative flex items-end gap-2 rounded-xl",
+        isSent ? "justify-end" : "justify-start",
+        isNewGroup && index > 0 ? "mt-3" : null,
+      )}
       onTouchStart={(event) => {
         if (!canReply) return;
         if (swipeResetTimeoutRef.current) clearTimeout(swipeResetTimeoutRef.current);
@@ -487,12 +490,6 @@ export function MessageBubble({
         }
       }}
       onTouchCancel={() => { touchStartXRef.current = null; touchStartYRef.current = null; setIsTouching(false); setSwipeOffset(0); }}
-      className={cn(
-        "relative flex items-end gap-2 rounded-xl transition-shadow duration-300",
-        isHighlighted ? "ring-2 ring-primary ring-offset-2 ring-offset-(--daldal-surface-soft)" : null,
-        isSent ? "justify-end" : "justify-start",
-        isNewGroup && index > 0 ? "mt-3" : null,
-      )}
     >
       {isSwipingForReply ? (
         <span
@@ -575,6 +572,7 @@ export function MessageBubble({
               if (window.matchMedia("(hover: none)").matches) event.preventDefault();
             }}
             data-long-press-active={isLongPressActive || undefined}
+            data-message-bubble=""
             className={cn(
               "max-w-full rounded-2xl px-4 py-2.5 text-sm leading-6 break-words [overflow-wrap:anywhere] whitespace-pre-wrap transition-opacity duration-200 [-webkit-touch-callout:none]",
               isSent
