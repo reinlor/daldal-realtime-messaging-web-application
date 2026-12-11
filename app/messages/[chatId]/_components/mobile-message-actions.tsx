@@ -67,9 +67,7 @@ export function MobileMessageActions({
     if (!overlay) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape" && !document.querySelector('[aria-modal="true"]')) {
-        overlaySessionRef.current += 1;
-        setCopyError(null);
-        setOverlay(null);
+        dismiss(overlaySessionRef.current);
       }
     };
     window.addEventListener("keydown", handleKeyDown);
@@ -78,7 +76,15 @@ export function MobileMessageActions({
 
   const message = overlay ? messages.find((item) => item.id === overlay.messageId) : null;
   if (!overlay || !message) return null;
-  const dismiss = () => { overlaySessionRef.current += 1; setCopyError(null); setOverlay(null); };
+  const overlaySessionId = overlaySessionRef.current;
+  const dismiss = (sessionId = overlaySessionId) => {
+    setOverlay((current) => {
+      if (!current || overlaySessionRef.current !== sessionId || current.openedAt !== overlay.openedAt) return current;
+      overlaySessionRef.current += 1;
+      setCopyError(null);
+      return null;
+    });
+  };
 
   const pillWidth = QUICK_REACTIONS.length * 44 + (QUICK_REACTIONS.length - 1) * 2 + 10;
   const viewportWidth = typeof window === "undefined" ? 0 : window.innerWidth;
@@ -132,7 +138,7 @@ export function MobileMessageActions({
         className="fixed inset-x-3 z-50 hidden items-stretch justify-around rounded-2xl border border-border bg-card px-2 py-2 shadow-2xl [@media(hover:none)]:flex"
         style={{ bottom: "max(env(safe-area-inset-bottom), 0.75rem)" }}
       >
-        {copyError?.session === overlaySessionRef.current ? <p role="alert" className="absolute bottom-full left-0 mb-2 w-full rounded-lg bg-destructive px-3 py-2 text-center text-xs text-destructive-foreground shadow-lg">{copyError.message}</p> : null}
+        {copyError?.session === overlaySessionId ? <p role="alert" className="absolute bottom-full left-0 mb-2 w-full rounded-lg bg-destructive px-3 py-2 text-center text-xs text-destructive-foreground shadow-lg">{copyError.message}</p> : null}
         <button
           type="button"
           onClick={() => {
@@ -140,14 +146,14 @@ export function MobileMessageActions({
             setCopyError(null);
             const clipboard = typeof navigator !== "undefined" ? navigator.clipboard : undefined;
             if (!clipboard?.writeText) {
-              if (overlaySessionRef.current === sessionAtStart) setCopyError({ session: sessionAtStart, message: "Clipboard access is unavailable. You can still select and copy this message." });
+              if (overlaySessionRef.current === sessionAtStart) setCopyError({ session: overlaySessionId, message: "Clipboard access is unavailable. You can still select and copy this message." });
               return;
             }
             void clipboard.writeText(message.content).then(() => {
-              if (overlaySessionRef.current === sessionAtStart) dismiss();
+              if (overlaySessionRef.current === sessionAtStart) dismiss(sessionAtStart);
             }).catch((error: unknown) => {
               console.error("Could not copy message:", error);
-              if (overlaySessionRef.current === sessionAtStart) setCopyError({ session: sessionAtStart, message: "Could not copy this message. Check clipboard permissions and try again." });
+              if (overlaySessionRef.current === sessionAtStart) setCopyError({ session: overlaySessionId, message: "Could not copy this message. Check clipboard permissions and try again." });
             });
           }}
           className="flex min-w-16 flex-col items-center gap-1 rounded-xl px-3 py-2 text-xs text-foreground hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
@@ -171,7 +177,7 @@ export function MobileMessageActions({
             type="button"
             onClick={() => {
               void overlay.actions.togglePin(!Boolean(message.pinned_at)).then((saved) => {
-                if (saved) dismiss();
+                if (saved) dismiss(overlaySessionId);
               });
             }}
             className="flex min-w-16 flex-col items-center gap-1 rounded-xl px-3 py-2 text-xs text-foreground hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
