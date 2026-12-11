@@ -31,9 +31,10 @@ interface ChatTimelineProps {
   longPressOverlay: LongPressOverlayState | null;
   setLongPressOverlay: Dispatch<SetStateAction<LongPressOverlayState | null>>;
   onDismissLongPress: () => void;
+  showPinnedBanner: boolean;
 }
 
-export function ChatTimeline({ chat, chatTitle, longPressOverlay, setLongPressOverlay, onDismissLongPress }: ChatTimelineProps) {
+export function ChatTimeline({ chat, chatTitle, longPressOverlay, setLongPressOverlay, onDismissLongPress, showPinnedBanner }: ChatTimelineProps) {
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const lastMessageId = chat.messages.at(-1)?.id;
   const previousLastMessageId = useRef<string | undefined>(undefined);
@@ -57,7 +58,7 @@ export function ChatTimeline({ chat, chatTitle, longPressOverlay, setLongPressOv
   return (
     <section aria-label="Messages" aria-busy={chat.isLoading || undefined} className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto bg-(--daldal-surface-soft) px-4 py-6 sm:px-8">
       <div className="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-1">
-        <PinnedMessages messages={pinnedMessages} onJumpToMessage={jumpToMessage} setMessagePinned={chat.setMessagePinned} />
+        {showPinnedBanner ? <PinnedMessages messages={pinnedMessages} onJumpToMessage={jumpToMessage} setMessagePinned={chat.setMessagePinned} /> : null}
         {chat.reactionError ? <Alert variant="destructive" role="alert"><AlertCircle aria-hidden="true" /><AlertDescription>{chat.reactionError}</AlertDescription></Alert> : null}
         {chat.messageActionError ? <Alert variant="destructive" role="alert"><AlertCircle aria-hidden="true" /><AlertDescription>{chat.messageActionError}</AlertDescription></Alert> : null}
         {chat.isLoading ? (

@@ -33,10 +33,23 @@ export default function ChatRoomPage({ params }: ChatPageProps) {
   const chat = useChatRoom(chatId);
   const [isInfoOpen, setIsInfoOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [isPinnedBannerVisible, setIsPinnedBannerVisible] = useState(true);
+  const previousPinnedRef = useRef<{ chatId: string; ids: Set<string> }>({ chatId, ids: new Set() });
   const [longPressOverlay, setLongPressOverlay] = useState<LongPressOverlayState | null>(null);
   const pendingSearchMessageIdRef = useRef<string | null>(null);
   const [searchJumpVersion, setSearchJumpVersion] = useState(0);
   const activeChat = chats.find((item) => item.id === chatId) ?? null;
+  useEffect(() => {
+    const pinnedIds = new Set(chat.messages.filter((message) => message.pinned_at && !message.deleted_at).map((message) => message.id));
+    if (previousPinnedRef.current.chatId !== chatId) {
+      previousPinnedRef.current = { chatId, ids: pinnedIds };
+      setIsPinnedBannerVisible(true);
+      return;
+    }
+    const hasNewPin = [...pinnedIds].some((id) => !previousPinnedRef.current.ids.has(id));
+    previousPinnedRef.current.ids = pinnedIds;
+    if (hasNewPin) setIsPinnedBannerVisible(true);
+  }, [chatId, chat.messages]);
   const replyToMessage = chat.messagesById.get(chat.replyToMessageId ?? "") ?? null;
   const chatTitle = activeChat?.name ?? "Chat Room";
   const presenceLabel = !activeChat ? "Direct message"
@@ -68,6 +81,8 @@ export default function ChatRoomPage({ params }: ChatPageProps) {
         onOpenInfo={() => setIsInfoOpen(true)}
         isSearchOpen={isSearchOpen}
         onToggleSearch={() => setIsSearchOpen((open) => !open)}
+        isPinnedBannerVisible={isPinnedBannerVisible}
+        onTogglePinnedBanner={() => setIsPinnedBannerVisible((visible) => !visible)}
         presenceLabel={presenceLabel}
       />
       {isSearchOpen ? <ChatSearchPanel chat={chat} onSelectMessage={jumpToSearchResult} /> : null}
@@ -77,6 +92,7 @@ export default function ChatRoomPage({ params }: ChatPageProps) {
         longPressOverlay={longPressOverlay}
         setLongPressOverlay={setLongPressOverlay}
         onDismissLongPress={dismissLongPressOverlay}
+        showPinnedBanner={isPinnedBannerVisible}
       />
       <MessageComposer
         sendError={chat.sendError}

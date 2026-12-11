@@ -14,7 +14,7 @@
 
 "use client";
 
-import { Info, Menu, Search, X } from "lucide-react";
+import { Info, Menu, Pin, Search, X } from "lucide-react";
 
 import { Avatar, AvatarBadge } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
@@ -28,6 +28,8 @@ interface ChatHeaderProps {
   onOpenInfo: () => void;
   isSearchOpen: boolean;
   onToggleSearch: () => void;
+  isPinnedBannerVisible: boolean;
+  onTogglePinnedBanner: () => void;
   presenceLabel: string;
 }
 
@@ -39,6 +41,8 @@ export function ChatHeader({
   onOpenInfo,
   isSearchOpen,
   onToggleSearch,
+  isPinnedBannerVisible,
+  onTogglePinnedBanner,
   presenceLabel,
 }: ChatHeaderProps) {
   return (
@@ -90,6 +94,20 @@ export function ChatHeader({
           leftIcon={isSearchOpen ? <X className="h-5 w-5" /> : <Search className="h-5 w-5" />}
         >
           <span className="sr-only">{isSearchOpen ? "Close message search" : "Search messages"}</span>
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          iconOnly
+          title={isPinnedBannerVisible ? "Hide pinned messages" : "Show pinned messages"}
+          aria-label={isPinnedBannerVisible ? "Hide pinned messages" : "Show pinned messages"}
+          aria-pressed={isPinnedBannerVisible}
+          onClick={onTogglePinnedBanner}
+          className={isPinnedBannerVisible ? "text-pink-400 hover:bg-pink-500/10 hover:text-pink-300" : undefined}
+          leftIcon={<Pin className="h-5 w-5" />}
+        >
+          <span className="sr-only">{isPinnedBannerVisible ? "Hide pinned messages" : "Show pinned messages"}</span>
         </Button>
         <Button
           type="button"
