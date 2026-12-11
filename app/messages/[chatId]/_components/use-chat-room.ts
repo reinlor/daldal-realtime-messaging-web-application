@@ -94,6 +94,8 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
   const editVersionsRef = useRef(new Map<string, number>());
   const pinMutationVersionsRef = useRef(new Map<string, number>());
   const confirmedPinStateRef = useRef(new Map<string, { pinned_at: string | null; pinned_by: string | null }>());
+  const confirmedPinVersionsRef = useRef(new Map<string, number>());
+  const pinQueueByMessageRef = useRef(new Map<string, Promise<void>>());
   const markReadInFlightRef = useRef(false);
   const markReadPendingRef = useRef(false);
   const searchRequestRef = useRef(0);
@@ -203,6 +205,8 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
     async function initChat() {
       setIsLoading(true);
       confirmedPinStateRef.current.clear();
+      confirmedPinVersionsRef.current.clear();
+      pinQueueByMessageRef.current.clear();
       deletedMessageIdsRef.current = new Set();
       messagesByIdRef.current = new Map();
       setSendError("");
@@ -248,6 +252,7 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
           pinned_at: message.pinned_at,
           pinned_by: message.pinned_by,
         }]));
+        confirmedPinVersionsRef.current = new Map(loadedMessages.map((message) => [message.id, 0]));
         deletedMessageIdsRef.current = new Set(
           loadedMessages.filter((message) => Boolean(message.deleted_at)).map((message) => message.id),
         );
@@ -301,6 +306,10 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
             pinned_at: newMessage.pinned_at,
             pinned_by: newMessage.pinned_by,
           });
+          confirmedPinVersionsRef.current.set(
+            newMessage.id,
+            (confirmedPinVersionsRef.current.get(newMessage.id) ?? 0) + 1,
+          );
           const existing = messagesRef.current;
           const index = existing.findIndex((msg) => msg.id === newMessage.id);
           messagesRef.current = index === -1
@@ -335,10 +344,17 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
         },
         ({ new: updated }) => {
           const message = updated as DBMessage;
-          confirmedPinStateRef.current.set(message.id, {
-            pinned_at: message.pinned_at,
-            pinned_by: message.pinned_by,
-          });
+          const confirmedPin = confirmedPinStateRef.current.get(message.id);
+          if (!confirmedPin || confirmedPin.pinned_at !== message.pinned_at || confirmedPin.pinned_by !== message.pinned_by) {
+            confirmedPinStateRef.current.set(message.id, {
+              pinned_at: message.pinned_at,
+              pinned_by: message.pinned_by,
+            });
+            confirmedPinVersionsRef.current.set(
+              message.id,
+              (confirmedPinVersionsRef.current.get(message.id) ?? 0) + 1,
+            );
+          }
           const liveMessage = messagesByIdRef.current.get(message.id);
           if (message.deleted_at) deletedMessageIdsRef.current.add(message.id);
           if (liveMessage) {
@@ -688,10 +704,21 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
       ? { ...item, pinned_at: pinnedAt, pinned_by: pinnedBy }
       : item));
 
-    const { data, error } = await supabase.rpc("set_message_pinned", {
-      target_message_id: messageId,
-      should_pin: isPinned,
+    const previousRequest = pinQueueByMessageRef.current.get(messageId) ?? Promise.resolve();
+    let confirmationVersionAtRequestStart = 0;
+    const rpcRequest = previousRequest.catch(() => {}).then(() => {
+      confirmationVersionAtRequestStart = confirmedPinVersionsRef.current.get(messageId) ?? 0;
+      return supabase.rpc("set_message_pinned", {
+        target_message_id: messageId,
+        should_pin: isPinned,
+      });
     });
+    const queueTail = rpcRequest.then(() => {}, () => {});
+    pinQueueByMessageRef.current.set(messageId, queueTail);
+    const { data, error } = await rpcRequest;
+    if (pinQueueByMessageRef.current.get(messageId) === queueTail) {
+      pinQueueByMessageRef.current.delete(messageId);
+    }
     if (error) {
       console.error("Failed to update pinned message:", error.message);
       setMessageActionError(error.message || "Could not update pinned message.");
@@ -706,13 +733,18 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
       }
       return false;
     }
-    if (pinMutationVersionsRef.current.get(messageId) === requestVersion) {
-      const serverPin = (Array.isArray(data) ? data[0] : data) as {
-        pinned_at: string | null;
-        pinned_by: string | null;
-      } | null;
-      if (serverPin) {
+    const serverPin = (Array.isArray(data) ? data[0] : data) as {
+      pinned_at: string | null;
+      pinned_by: string | null;
+    } | null;
+    if (serverPin) {
+      const latestConfirmationVersion = confirmedPinVersionsRef.current.get(messageId) ?? 0;
+      const confirmationVersion = latestConfirmationVersion + 1;
+      confirmedPinVersionsRef.current.set(messageId, confirmationVersion);
+      if (latestConfirmationVersion === confirmationVersionAtRequestStart) {
         confirmedPinStateRef.current.set(messageId, serverPin);
+      }
+      if (pinMutationVersionsRef.current.get(messageId) === requestVersion) {
         setMessages((current) => current.map((item) => item.id === messageId
           ? { ...item, ...serverPin }
           : item));
