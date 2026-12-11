@@ -14,7 +14,7 @@
 
 "use client";
 
-import { Check, Clock, Smile, RotateCcw, X, Pencil, Trash2, Save, TriangleAlert, Reply, MoreVertical } from "lucide-react";
+import { Check, Clock, Smile, RotateCcw, X, Pencil, Pin, Trash2, Save, TriangleAlert, Reply, MoreVertical } from "lucide-react";
 import { useEffect, useId, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { Button } from "@/components/ui/Button";
 
@@ -43,6 +43,7 @@ interface MessageBubbleProps {
   dismissFailedMessage: (messageId: string) => void;
   editMessage: (messageId: string, content: string) => Promise<boolean>;
   deleteMessage: (messageId: string) => Promise<boolean>;
+  setMessagePinned: (messageId: string, isPinned: boolean) => Promise<boolean>;
   isLongPressActive: boolean;
   onLongPressStart: (
     messageId: string,
@@ -70,6 +71,7 @@ export function MessageBubble({
   dismissFailedMessage,
   editMessage,
   deleteMessage,
+  setMessagePinned,
   isLongPressActive,
   onLongPressStart,
   onDismissLongPress,
@@ -80,6 +82,7 @@ export function MessageBubble({
   const [isDeleteConfirmationOpen, setIsDeleteConfirmationOpen] = useState(false);
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [isPinning, setIsPinning] = useState(false);
   const [now, setNow] = useState(0);
   const [wasManageable, setWasManageable] = useState(false);
   const isDeletingRef = useRef(false);
@@ -109,10 +112,11 @@ export function MessageBubble({
   const canManage = isSent && !isSending && !isFailed && !isDeleted && now < actionExpiresAt;
   const canReact = Boolean(currentUserId) && !isSending && !isDeleted;
   const canReply = Boolean(currentUserId) && !isSending && !isFailed && !isDeleted;
+  const canPin = Boolean(currentUserId) && !isSending && !isFailed && !isDeleted;
   const isSwipingForReply = Math.abs(swipeOffset) > 8;
   const isNewGroup = !prevMessage || prevMessage.sender_id !== message.sender_id;
   const isEndOfGroup = !nextMessage || nextMessage.sender_id !== message.sender_id;
-  const hasDesktopMoreAction = isSent;
+  const hasDesktopMoreAction = isSent || canPin;
   const hasDesktopReplyAction = canReply && !isDeleted;
   const hasDesktopReactionAction = canReact && !isDeleted;
   const desktopActionButtonCount = isEditing ? 0 : Number(hasDesktopMoreAction) + Number(hasDesktopReplyAction) + Number(hasDesktopReactionAction);
@@ -182,7 +186,7 @@ export function MessageBubble({
   };
 
   const startLongPress = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (event.pointerType !== "touch" || (!canReact && !canReply && !canManage) || isEditing) return;
+    if (event.pointerType !== "touch" || (!canReact && !canReply && !canManage && !canPin) || isEditing) return;
     cancelLongPress();
     longPressPointerIdRef.current = event.pointerId;
     longPressStartRef.current = { x: event.clientX, y: event.clientY };
@@ -192,6 +196,7 @@ export function MessageBubble({
       onLongPressStart(message.id, surface.getBoundingClientRect(), {
         canReply,
         canManage,
+        canPin,
         edit: () => {
           setEditText(message.content);
           setIsEditing(true);
@@ -202,6 +207,7 @@ export function MessageBubble({
           setIsMoreMenuOpen(false);
           setIsDeleteConfirmationOpen(true);
         },
+        togglePin: () => setMessagePinned(message.id, !message.pinned_at),
       });
       longPressTimeoutRef.current = null;
     }, 450);
@@ -309,7 +315,7 @@ export function MessageBubble({
         aria-label="Message actions"
         ref={desktopActionsRef}
       >
-        {isSent ? (
+        {hasDesktopMoreAction ? (
           <div className="relative">
             <button
               ref={moreTriggerRef}
@@ -346,6 +352,24 @@ export function MessageBubble({
                   }
                 }}
               >
+                {canPin ? (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={isPinning}
+                    onClick={async () => {
+                      setIsPinning(true);
+                      const saved = await setMessagePinned(message.id, !message.pinned_at);
+                      setIsPinning(false);
+                      if (saved) setIsMoreMenuOpen(false);
+                    }}
+                    className="flex h-9 w-full items-center gap-2 rounded-lg px-2 text-left text-sm text-foreground hover:bg-accent focus-visible:bg-accent focus-visible:outline-none disabled:cursor-wait disabled:opacity-50"
+                  >
+                    <Pin className="size-4" aria-hidden="true" /> {isPinning ? "Saving..." : message.pinned_at ? "Unpin message" : "Pin message"}
+                  </button>
+                ) : null}
+                {isSent ? (
+                  <>
                 <button
                   type="button"
                   role="menuitem"
@@ -372,6 +396,8 @@ export function MessageBubble({
                 >
                   <Trash2 className="size-4" aria-hidden="true" /> Delete
                 </button>
+                  </>
+                ) : null}
               </div>
             ) : null}
           </div>
@@ -554,6 +580,11 @@ export function MessageBubble({
               isSending ? "opacity-70" : null,
             )}
           >
+            {!isDeleted && message.pinned_at ? (
+              <span className="mb-1 flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide opacity-75">
+                <Pin className="size-3" aria-hidden="true" /> Pinned
+              </span>
+            ) : null}
             {isDeleted ? <span className="italic opacity-75">This message was deleted</span> : message.content}
           </div>
           </>

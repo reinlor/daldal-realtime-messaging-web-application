@@ -14,7 +14,7 @@
 
 "use client";
 
-import { Pencil, Reply, Trash2 } from "lucide-react";
+import { Pencil, Pin, Reply, Trash2 } from "lucide-react";
 import { useEffect, type Dispatch, type SetStateAction } from "react";
 
 import { QUICK_REACTIONS, type ChatMessage, type QuickReaction, type ReactionGroup } from "./types";
@@ -22,8 +22,10 @@ import { QUICK_REACTIONS, type ChatMessage, type QuickReaction, type ReactionGro
 export interface LongPressMessageActions {
   canReply: boolean;
   canManage: boolean;
+  canPin: boolean;
   edit: () => void;
   delete: (trigger: HTMLButtonElement) => void;
+  togglePin: () => Promise<boolean>;
 }
 
 export interface LongPressOverlayState {
@@ -128,6 +130,19 @@ export function MobileMessageActions({
             className="flex min-w-16 flex-col items-center gap-1 rounded-xl px-3 py-2 text-xs text-foreground hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
           >
             <Reply className="size-5" aria-hidden="true" /> Reply
+          </button>
+        ) : null}
+        {overlay.actions.canPin ? (
+          <button
+            type="button"
+            onClick={() => {
+              void overlay.actions.togglePin().then((saved) => {
+                if (saved) dismiss();
+              });
+            }}
+            className="flex min-w-16 flex-col items-center gap-1 rounded-xl px-3 py-2 text-xs text-foreground hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          >
+            <Pin className="size-5" aria-hidden="true" /> {message.pinned_at ? "Unpin" : "Pin"}
           </button>
         ) : null}
         {overlay.actions.canManage ? (

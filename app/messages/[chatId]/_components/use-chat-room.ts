@@ -28,6 +28,11 @@ import type {
 
 export interface UseChatRoomResult {
   messages: ChatMessage[];
+  searchResults: ChatMessage[];
+  isSearchingMessages: boolean;
+  messageSearchError: string;
+  searchMessages: (query: string) => Promise<void>;
+  setMessagePinned: (messageId: string, isPinned: boolean) => Promise<boolean>;
   messagesById: Map<string, ChatMessage>;
   replyToMessageId: string | null;
   currentUserId: string | null;
@@ -54,6 +59,9 @@ export interface UseChatRoomResult {
 export function useChatRoom(chatId: string): UseChatRoomResult {
   const [supabase] = useState(() => createClient());
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [searchResults, setSearchResults] = useState<ChatMessage[]>([]);
+  const [isSearchingMessages, setIsSearchingMessages] = useState(false);
+  const [messageSearchError, setMessageSearchError] = useState("");
   const [replyToMessageId, setReplyToMessageIdState] = useState<string | null>(null);
   const replySelectionVersionRef = useRef(0);
   const setReplyToMessageId = useCallback((messageId: string | null) => {
@@ -84,6 +92,7 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
   const editVersionsRef = useRef(new Map<string, number>());
   const markReadInFlightRef = useRef(false);
   const markReadPendingRef = useRef(false);
+  const searchRequestRef = useRef(0);
   const markUnreadMessagesReadRef = useRef<() => Promise<void>>(async () => {});
 
   const messagesById = useMemo(
@@ -182,6 +191,10 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
       setSendError("");
       setReactionError("");
       setMessageActionError("");
+      searchRequestRef.current += 1;
+      setSearchResults([]);
+      setMessageSearchError("");
+      setIsSearchingMessages(false);
       setReactions([]);
       setActiveReactionPicker(null);
 
@@ -306,7 +319,12 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
               editVersionsRef.current.set(message.id, (editVersionsRef.current.get(message.id) ?? 0) + 1);
               return { ...item, ...message, read_at: readAt };
             }
-            return { ...item, read_at: readAt };
+            return {
+              ...item,
+              read_at: readAt,
+              pinned_at: message.pinned_at,
+              pinned_by: message.pinned_by,
+            };
           }));
         },
       )
@@ -381,6 +399,8 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
       deleted_at: null,
       revision: 0,
       reply_to_message_id: capturedReplyToMessageId,
+      pinned_at: null,
+      pinned_by: null,
       status: "sending",
     };
 
@@ -529,6 +549,61 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
     return true;
   };
 
+  const searchMessages = async (query: string) => {
+    const requestId = ++searchRequestRef.current;
+    const normalizedQuery = query.trim();
+    setMessageSearchError("");
+    if (!normalizedQuery) {
+      setSearchResults([]);
+      setIsSearchingMessages(false);
+      return;
+    }
+
+    setIsSearchingMessages(true);
+    const { data, error } = await supabase.rpc("search_conversation_messages", {
+      target_conversation_id: chatId,
+      search_text: normalizedQuery,
+    });
+    if (requestId !== searchRequestRef.current) return;
+    if (error) {
+      console.error("Failed to search messages:", error.message);
+      setMessageSearchError(error.message || "Could not search messages.");
+      setSearchResults([]);
+    } else {
+      setSearchResults((data || []) as DBMessage[]);
+    }
+    setIsSearchingMessages(false);
+  };
+
+  const setMessagePinned = async (messageId: string, isPinned: boolean) => {
+    if (!currentUserId) return false;
+    const message = messagesRef.current.find((item) => item.id === messageId);
+    if (!message || message.deleted_at || Boolean(message.pinned_at) === isPinned) return false;
+
+    setMessageActionError("");
+    const previousPin = message.pinned_at;
+    const previousPinner = message.pinned_by;
+    const pinnedAt = isPinned ? new Date().toISOString() : null;
+    const pinnedBy = isPinned ? currentUserId : null;
+    setMessages((current) => current.map((item) => item.id === messageId
+      ? { ...item, pinned_at: pinnedAt, pinned_by: pinnedBy }
+      : item));
+
+    const { error } = await supabase.rpc("set_message_pinned", {
+      target_message_id: messageId,
+      should_pin: isPinned,
+    });
+    if (error) {
+      console.error("Failed to update pinned message:", error.message);
+      setMessageActionError(error.message || "Could not update pinned message.");
+      setMessages((current) => current.map((item) => item.id === messageId
+        ? { ...item, pinned_at: previousPin, pinned_by: previousPinner }
+        : item));
+      return false;
+    }
+    return true;
+  };
+
   const toggleReaction = async (messageId: string, emoji: QuickReaction) => {
     if (!currentUserId) return;
 
@@ -622,6 +697,11 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
 
   return {
     messages,
+    searchResults,
+    isSearchingMessages,
+    messageSearchError,
+    searchMessages,
+    setMessagePinned,
     messagesById,
     replyToMessageId,
     currentUserId,
