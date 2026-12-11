@@ -31,7 +31,7 @@ export interface UseChatRoomResult {
   searchResults: ChatMessage[];
   isSearchingMessages: boolean;
   messageSearchError: string;
-  searchMessages: (query: string) => Promise<void>;
+  searchMessages: (query: string, sender?: "all" | "you" | "them", createdAfter?: string | null) => Promise<void>;
   setMessagePinned: (messageId: string, isPinned: boolean) => Promise<boolean>;
   messagesById: Map<string, ChatMessage>;
   replyToMessageId: string | null;
@@ -688,7 +688,7 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
     return true;
   };
 
-  const searchMessages = async (query: string) => {
+  const searchMessages = async (query: string, sender: "all" | "you" | "them" = "all", createdAfter: string | null = null) => {
     const requestId = ++searchRequestRef.current;
     const normalizedQuery = query.trim();
     setMessageSearchError("");
@@ -702,6 +702,8 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
     const { data, error } = await supabase.rpc("search_conversation_messages", {
       target_conversation_id: chatId,
       search_text: normalizedQuery,
+      sender_filter: sender,
+      created_after: createdAfter,
     });
     if (requestId !== searchRequestRef.current) return;
     if (error) {
