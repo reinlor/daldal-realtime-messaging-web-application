@@ -569,12 +569,12 @@ export function MessageBubble({
             onPointerUp={cancelLongPress}
             onPointerCancel={cancelLongPress}
             onContextMenu={(event) => {
-              if (window.matchMedia("(hover: none)").matches) event.preventDefault();
+              if (window.matchMedia("(pointer: coarse)").matches) event.preventDefault();
             }}
             data-long-press-active={isLongPressActive || undefined}
             data-message-bubble=""
             className={cn(
-              "max-w-full rounded-2xl px-4 py-2.5 text-sm leading-6 break-words [overflow-wrap:anywhere] whitespace-pre-wrap transition-opacity duration-200 [-webkit-touch-callout:none]",
+              "max-w-full rounded-2xl px-4 py-2.5 text-sm leading-6 break-words [overflow-wrap:anywhere] whitespace-pre-wrap select-text transition-opacity duration-200 [@media(hover:none)]:select-none [@media(pointer:coarse)]:select-none [@media(pointer:coarse)]:[-webkit-touch-callout:none]",
               isSent
                 ? "rounded-br-md bg-primary text-primary-foreground shadow-2xs"
                 : "rounded-bl-md border border-border bg-card text-card-foreground shadow-2xs",

@@ -14,7 +14,7 @@
 
 "use client";
 
-import { Pencil, Pin, Reply, Trash2 } from "lucide-react";
+import { Copy, Pencil, Pin, Reply, Trash2 } from "lucide-react";
 import { useEffect, type Dispatch, type SetStateAction } from "react";
 
 import { QUICK_REACTIONS, type ChatMessage, type QuickReaction, type ReactionGroup } from "./types";
@@ -120,6 +120,17 @@ export function MobileMessageActions({
         className="fixed inset-x-3 z-50 hidden items-stretch justify-around rounded-2xl border border-border bg-card px-2 py-2 shadow-2xl [@media(hover:none)]:flex"
         style={{ bottom: "max(env(safe-area-inset-bottom), 0.75rem)" }}
       >
+        <button
+          type="button"
+          onClick={() => {
+            void navigator.clipboard.writeText(message.content).catch((error: unknown) => {
+              console.error("Could not copy message:", error);
+            }).finally(dismiss);
+          }}
+          className="flex min-w-16 flex-col items-center gap-1 rounded-xl px-3 py-2 text-xs text-foreground hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        >
+          <Copy className="size-5" aria-hidden="true" /> Copy
+        </button>
         {overlay.actions.canReply ? (
           <button
             type="button"
