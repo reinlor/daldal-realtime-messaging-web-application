@@ -3,7 +3,11 @@
 @custom-variant dark (&:is(.dark *));
 
 :root {
+  color-scheme: light;
   --radius: 0.75rem;
+  --scrollbar-track: transparent;
+  --scrollbar-thumb: rgb(24 24 27 / 18%);
+  --scrollbar-thumb-hover: rgb(24 24 27 / 32%);
 
   /* Daldal brand color system */
   --daldal-primary: #fcd8e3;
@@ -51,6 +55,9 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
+    color-scheme: dark;
+    --scrollbar-thumb: rgb(255 255 255 / 16%);
+    --scrollbar-thumb-hover: rgb(255 255 255 / 28%);
     --daldal-primary: #e893b9;
     --daldal-primary-hover: #f1a7c8;
     --daldal-primary-active: #d977a4;
@@ -73,6 +80,9 @@
 }
 
 .dark {
+  color-scheme: dark;
+  --scrollbar-thumb: rgb(255 255 255 / 16%);
+  --scrollbar-thumb-hover: rgb(255 255 255 / 28%);
   --daldal-primary: #e893b9;
   --daldal-primary-hover: #f1a7c8;
   --daldal-primary-active: #d977a4;
@@ -129,6 +139,32 @@
 @layer base {
   * {
     border-color: var(--border);
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  }
+
+  *::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+  }
+
+  *::-webkit-scrollbar-thumb {
+    border: 1px solid transparent;
+    border-radius: 9999px;
+    background-color: var(--scrollbar-thumb);
+    background-clip: content-box;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background-color: var(--scrollbar-thumb-hover);
+  }
+
+  *::-webkit-scrollbar-button {
+    display: none;
   }
 
   body {
