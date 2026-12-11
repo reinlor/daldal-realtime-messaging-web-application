@@ -18,7 +18,6 @@ import { use, useEffect, useRef, useState } from "react";
 
 import { useSidebar } from "@/context/SidebarContext";
 import { ChatHeader } from "./_components/chat-header";
-import { ChatSearchPanel } from "./_components/chat-search-panel";
 import { ChatTimeline } from "./_components/chat-timeline";
 import { ConversationInfoSheet } from "./_components/conversation-info-sheet";
 import { MessageComposer } from "./_components/message-composer";
@@ -32,7 +31,7 @@ export default function ChatRoomPage({ params }: ChatPageProps) {
   const { setIsSidebarOpen, chats } = useSidebar();
   const chat = useChatRoom(chatId);
   const [isInfoOpen, setIsInfoOpen] = useState(false);
-  const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [drawerView, setDrawerView] = useState<"info" | "search">("info");
   const [isPinnedBannerVisible, setIsPinnedBannerVisible] = useState(true);
   const previousPinnedRef = useRef<{ chatId: string; ids: Set<string> }>({ chatId, ids: new Set() });
   const [longPressOverlay, setLongPressOverlay] = useState<LongPressOverlayState | null>(null);
@@ -59,7 +58,7 @@ export default function ChatRoomPage({ params }: ChatPageProps) {
           : "Offline";
   const dismissLongPressOverlay = () => setLongPressOverlay(null);
   const jumpToSearchResult = (messageId: string) => {
-    setIsSearchOpen(false);
+    setIsInfoOpen(false);
     pendingSearchMessageIdRef.current = messageId;
     setSearchJumpVersion((version) => version + 1);
   };
@@ -78,14 +77,13 @@ export default function ChatRoomPage({ params }: ChatPageProps) {
         chatTitle={chatTitle}
         isOtherTyping={chat.isOtherTyping}
         onOpenSidebar={() => setIsSidebarOpen(true)}
-        onOpenInfo={() => setIsInfoOpen(true)}
-        isSearchOpen={isSearchOpen}
-        onToggleSearch={() => setIsSearchOpen((open) => !open)}
+        onOpenInfo={() => { setDrawerView("info"); setIsInfoOpen(true); }}
+        isSearchOpen={drawerView === "search" && isInfoOpen}
+        onToggleSearch={() => { setDrawerView("search"); setIsInfoOpen(true); }}
         isPinnedBannerVisible={isPinnedBannerVisible}
         onTogglePinnedBanner={() => setIsPinnedBannerVisible((visible) => !visible)}
         presenceLabel={presenceLabel}
       />
-      {isSearchOpen ? <ChatSearchPanel chat={chat} onSelectMessage={jumpToSearchResult} /> : null}
       <ChatTimeline
         chat={chat}
         chatTitle={chatTitle}
@@ -110,6 +108,10 @@ export default function ChatRoomPage({ params }: ChatPageProps) {
         presenceLabel={presenceLabel}
         messageCount={chat.messages.length}
         chatId={chatId}
+        view={drawerView}
+        setView={setDrawerView}
+        chat={chat}
+        onSelectMessage={jumpToSearchResult}
       />
     </section>
   );

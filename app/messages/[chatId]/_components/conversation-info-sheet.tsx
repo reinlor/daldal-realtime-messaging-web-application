@@ -14,7 +14,7 @@
 
 "use client";
 
-import { Users } from "lucide-react";
+import { ArrowLeft, Search, Users } from "lucide-react";
 
 import { Avatar, AvatarBadge } from "@/components/ui/Avatar";
 import { Badge } from "@/components/ui/badge";
@@ -30,6 +30,8 @@ import {
 import { Separator } from "@/components/ui/separator";
 
 import type { ActiveChat } from "./types";
+import type { UseChatRoomResult } from "./use-chat-room";
+import { ChatSearchPanel } from "./chat-search-panel";
 
 interface ConversationInfoSheetProps {
   isOpen: boolean;
@@ -39,6 +41,10 @@ interface ConversationInfoSheetProps {
   presenceLabel: string;
   messageCount: number;
   chatId: string;
+  view: "info" | "search";
+  setView: (view: "info" | "search") => void;
+  chat: UseChatRoomResult;
+  onSelectMessage: (messageId: string) => void;
 }
 
 export function ConversationInfoSheet({
@@ -49,16 +55,23 @@ export function ConversationInfoSheet({
   presenceLabel,
   messageCount,
   chatId,
+  view,
+  setView,
+  chat,
+  onSelectMessage,
 }: ConversationInfoSheetProps) {
   return (
-    <Sheet open={isOpen} onOpenChange={setIsOpen}>
-      <SheetContent side="right">
+    <Sheet open={isOpen} onOpenChange={(open) => { setIsOpen(open); if (!open) setView("info"); }}>
+      <SheetContent side="right" className="flex flex-col">
         <SheetHeader>
-          <SheetTitle>Conversation info</SheetTitle>
+          {view === "search" ? <button type="button" onClick={() => setView("info")} className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="size-4" />Back to info</button> : null}
+          <SheetTitle>{view === "search" ? "Search in conversation" : "Conversation info"}</SheetTitle>
           <SheetDescription>
             Details for this Daldal conversation.
           </SheetDescription>
         </SheetHeader>
+
+        {view === "search" ? <ChatSearchPanel chat={chat} onSelectMessage={onSelectMessage} /> : <>
 
         <div className="mt-6 flex flex-col items-center gap-3 text-center">
           <span className="relative">
@@ -88,6 +101,7 @@ export function ConversationInfoSheet({
         </div>
 
         <Separator className="my-6" />
+        <button type="button" onClick={() => setView("search")} className="flex w-full items-center gap-3 rounded-xl border border-border bg-(--daldal-surface-soft) px-4 py-3 text-left text-sm font-medium hover:bg-accent"><Search className="size-4" />Search in conversation</button>
 
         <dl className="min-w-0 space-y-3 text-sm">
           <div className="flex min-w-0 items-center justify-between gap-4 rounded-xl border border-border bg-(--daldal-surface-soft) px-4 py-3">
@@ -107,6 +121,7 @@ export function ConversationInfoSheet({
             Close
           </SheetClose>
         </SheetFooter>
+        </>}
       </SheetContent>
     </Sheet>
   );
