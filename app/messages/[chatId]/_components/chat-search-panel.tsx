@@ -55,13 +55,17 @@ export function ChatSearchPanel({ chat, onSelectMessage }: ChatSearchPanelProps)
 
   return (
     <section aria-label="Search conversation" className="shrink-0 border-b border-border bg-card px-4 py-3 sm:px-8">
-      <form onSubmit={submitSearch} className="mx-auto flex w-full max-w-3xl items-center gap-2">
+      <form autoComplete="off" onSubmit={submitSearch} className="mx-auto flex w-full max-w-3xl items-center gap-2">
         <label htmlFor="message-search" className="sr-only">Search messages</label>
         <div className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-xl border border-input bg-background px-3 focus-within:ring-2 focus-within:ring-ring">
           <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
           <input
             id="message-search"
             type="text"
+            autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="off"
+            spellCheck={false}
             value={query}
             onChange={(event) => {
               setQuery(event.target.value);
