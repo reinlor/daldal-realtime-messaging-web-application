@@ -35,27 +35,18 @@ interface ReadCursor {
 function isMessageAfterCursor(
   message: ChatMessage,
   cursor: ReadCursor | null,
-  orderedMessages: ChatMessage[],
+  _orderedMessages: ChatMessage[],
 ): boolean {
   if (!cursor) return true;
-  if (cursor.last_read_message_id) {
-    const cursorIndex = orderedMessages.findIndex(
-      (item) => item.id === cursor.last_read_message_id,
-    );
-    const messageIndex = orderedMessages.findIndex(
-      (item) => item.id === message.id,
-    );
-    if (cursorIndex !== -1 && messageIndex !== -1) {
-      return messageIndex > cursorIndex;
-    }
-  }
   const msgTime = new Date(message.created_at).getTime();
   const cursorTime = new Date(cursor.last_read_at).getTime();
   if (msgTime > cursorTime) return true;
-  if (msgTime === cursorTime && cursor.last_read_message_id) {
-    return message.id > cursor.last_read_message_id;
-  }
-  return false;
+  return msgTime === cursorTime && Boolean(cursor.last_read_message_id) &&
+    message.id > cursor.last_read_message_id!;
+}
+
+function compareMessages(a: ChatMessage, b: ChatMessage): number {
+  return a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id);
 }
 
 function computeUnreadMessages(
@@ -599,6 +590,29 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
       .on(
         "postgres_changes",
         {
+          event: "UPDATE",
+          schema: "public",
+          table: "conversation_read_states",
+          filter: `conversation_id=eq.${chatId}`,
+        },
+        ({ new: updated }) => {
+          const row = updated as { user_id: string; last_read_message_id: string | null; last_read_at: string };
+          if (row.user_id !== currentUserIdRef.current) return;
+          const cursor: ReadCursor = {
+            last_read_message_id: row.last_read_message_id,
+            last_read_at: row.last_read_at,
+          };
+          readCursorRef.current = cursor;
+          setReadCursor(cursor);
+          const unread = computeUnreadMessages(messagesRef.current, cursor, row.user_id);
+          const target = unread[0]?.id ?? null;
+          firstUnreadMessageIdRef.current = target;
+          setFirstUnreadMessageId(target);
+        },
+      )
+      .on(
+        "postgres_changes",
+        {
           event: "INSERT",
           schema: "public",
           table: "messages",
@@ -617,7 +631,7 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
           const existing = messagesRef.current;
           const index = existing.findIndex((msg) => msg.id === newMessage.id);
           messagesRef.current = index === -1
-            ? [...existing, newMessage]
+            ? [...existing, newMessage].sort(compareMessages)
             : existing.map((msg) => msg.id === newMessage.id ? { ...msg, ...newMessage } : msg);
           setMessages((prev) => {
             const matchingIndex = prev.findIndex((msg) => msg.id === newMessage.id);
