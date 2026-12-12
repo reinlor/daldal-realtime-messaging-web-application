@@ -13,6 +13,15 @@ import {
 } from "react";
 import { createClient } from "@/lib/supabase/client";
 
+export interface FormattedChatMessage {
+  id: string;
+  text: string;
+  timestamp: string;
+  createdAt: string;
+  isSent: boolean;
+  deletedAt: string | null;
+}
+
 export interface FormattedChat {
   id: string;
   name: string;
@@ -22,12 +31,27 @@ export interface FormattedChat {
   isOnline: boolean;
   lastSeen: string | null;
   unread: number;
-  messages: {
-    id: string;
-    text: string;
-    timestamp: string;
-    isSent: boolean;
-  }[];
+  createdAt: string;
+  messages: FormattedChatMessage[];
+}
+
+interface UnreadCountRow {
+  conversation_id: string;
+  unread_count: number;
+}
+
+interface RealtimeMessageRow {
+  id: string;
+  conversation_id: string;
+  sender_id: string;
+  content: string;
+  created_at: string;
+  deleted_at: string | null;
+}
+
+interface RealtimeReadStateRow {
+  conversation_id: string;
+  user_id: string;
 }
 
 interface SidebarContextType {
@@ -38,14 +62,40 @@ interface SidebarContextType {
   setChats: Dispatch<SetStateAction<FormattedChat[]>>;
   isLoading: boolean;
   refreshChats: () => Promise<void>;
+  markChatAsRead: (chatId: string) => void;
+  setAutoReadChatId: (chatId: string | null) => void;
+  refreshUnreadCounts: () => Promise<void>;
 }
 
 const SidebarContext = createContext<SidebarContextType | undefined>(undefined);
+
+function formatSidebarTimestamp(isoDate: string) {
+  return new Date(isoDate).toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function getLatestChatActivity(chat: FormattedChat) {
+  return chat.messages.at(-1)?.createdAt ?? chat.createdAt;
+}
+
+function sortChatsByLatestActivity(list: FormattedChat[]) {
+  return [...list].sort((left, right) =>
+    getLatestChatActivity(right).localeCompare(getLatestChatActivity(left)),
+  );
+}
 
 export function SidebarProvider({ children }: { children: ReactNode }) {
   const [supabase] = useState(() => createClient());
   const onlineUsersRef = useRef<Set<string>>(new Set());
   const contactIdsRef = useRef<Set<string>>(new Set());
+  const currentUserIdRef = useRef<string | null>(null);
+  const autoReadChatIdRef = useRef<string | null>(null);
+  const unreadSnapshotVersionRef = useRef(new Map<string, number>());
+  const unreadCountRefreshInFlightRef = useRef<Promise<void> | null>(null);
+  const unreadCountRefreshPendingRef = useRef(false);
+  const chatsRef = useRef<FormattedChat[]>([]);
   const presenceCleanupRef = useRef<(() => void) | null>(null);
   const inFlightRefreshRef = useRef<Promise<void> | null>(null);
   const pendingRefreshPromiseRef = useRef<Promise<void> | null>(null);
@@ -58,7 +108,91 @@ export function SidebarProvider({ children }: { children: ReactNode }) {
   const [chats, setChats] = useState<FormattedChat[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
+  useEffect(() => {
+    chatsRef.current = chats;
+  }, [chats]);
+
   const toggleSidebar = () => setIsSidebarOpen((prev) => !prev);
+
+  const markChatAsRead = useCallback((chatId: string) => {
+    setChats((current) => {
+      let changed = false;
+      const next = current.map((chat) => {
+        if (chat.id !== chatId || chat.unread === 0) return chat;
+        changed = true;
+        return { ...chat, unread: 0 };
+      });
+      return changed ? next : current;
+    });
+  }, []);
+
+  const refreshUnreadCounts = useCallback((): Promise<void> => {
+    if (unreadCountRefreshInFlightRef.current) {
+      unreadCountRefreshPendingRef.current = true;
+      return unreadCountRefreshInFlightRef.current;
+    }
+
+    const runRefreshes = async () => {
+      while (isMountedRef.current) {
+        unreadCountRefreshPendingRef.current = false;
+        const versionsAtRequestStart = new Map(unreadSnapshotVersionRef.current);
+        const { data, error } = await supabase.rpc("get_unread_conversation_counts");
+        if (!isMountedRef.current) return;
+        if (error) {
+          console.error("Error refreshing unread counts:", error.message);
+          if (!unreadCountRefreshPendingRef.current) return;
+          continue;
+        }
+
+        const unreadByConv = new Map<string, number>(
+          ((data || []) as UnreadCountRow[]).map((row) => [
+            row.conversation_id,
+            row.unread_count ?? 0,
+          ]),
+        );
+        const staleConversationIds = [...unreadSnapshotVersionRef.current]
+          .filter(([chatId, version]) =>
+            version !== (versionsAtRequestStart.get(chatId) ?? 0),
+          )
+          .map(([chatId]) => chatId);
+
+        setChats((current) =>
+          current.map((chat) => {
+            if (
+              (unreadSnapshotVersionRef.current.get(chat.id) ?? 0) !==
+              (versionsAtRequestStart.get(chat.id) ?? 0)
+            ) {
+              return chat;
+            }
+
+            const unread = unreadByConv.get(chat.id) ?? 0;
+            return chat.unread === unread ? chat : { ...chat, unread };
+          }),
+        );
+
+        if (staleConversationIds.length > 0) {
+          unreadCountRefreshPendingRef.current = true;
+        }
+        if (!unreadCountRefreshPendingRef.current) return;
+      }
+    };
+
+    const refreshPromise = runRefreshes().finally(() => {
+      if (unreadCountRefreshInFlightRef.current === refreshPromise) {
+        unreadCountRefreshInFlightRef.current = null;
+      }
+    });
+    unreadCountRefreshInFlightRef.current = refreshPromise;
+    return refreshPromise;
+  }, [supabase]);
+
+  const setAutoReadChatId = useCallback((chatId: string | null) => {
+    const previousChatId = autoReadChatIdRef.current;
+    autoReadChatIdRef.current = chatId;
+    if (previousChatId && previousChatId !== chatId) {
+      void refreshUnreadCounts();
+    }
+  }, [refreshUnreadCounts]);
 
   // Helper function to fetch and format active user conversations
   const fetchConversations = useCallback((): Promise<void> => {
@@ -80,11 +214,13 @@ export function SidebarProvider({ children }: { children: ReactNode }) {
     if (!isMountedRef.current) return;
 
     if (!user) {
+      currentUserIdRef.current = null;
       contactIdsRef.current = new Set();
       setChats([]);
       setIsLoading(false);
       return;
     }
+    currentUserIdRef.current = user.id;
 
     // 1. Get conversation IDs
     const { data: memberRows, error: memberError } = await supabase
@@ -102,34 +238,36 @@ export function SidebarProvider({ children }: { children: ReactNode }) {
 
     const conversationIds = memberRows.map((m) => m.conversation_id);
 
-    // 2. Fetch details for conversations
-    const { data: conversationsData, error: convError } = await supabase
+    // 2. Fetch details for conversations and unread counts in parallel
+    const conversationsResult = await supabase
       .from("conversations")
       .select(`
-      id,
-      is_group,
-      name,
-      created_at,
-      conversation_members (
-        user_id,
-        profiles (
-          id,
-          display_name,
-          avatar_url,
-          last_seen
-        )
-      ),
-      messages (
         id,
-        content,
+        is_group,
+        name,
         created_at,
-        sender_id
-      )
-    `)
+        conversation_members (
+          user_id,
+          profiles (
+            id,
+            display_name,
+            avatar_url,
+            last_seen
+          )
+        ),
+        messages (
+          id,
+          content,
+          created_at,
+          sender_id,
+          deleted_at
+        )
+      `)
       .in("id", conversationIds)
-      .order("created_at", { referencedTable: "messages", ascending: false });
+      .order("created_at", { referencedTable: "messages", ascending: true });
     if (!isMountedRef.current) return;
 
+    const { data: conversationsData, error: convError } = conversationsResult;
     if (convError || !conversationsData) {
       console.error("Error fetching conversations:", convError?.message);
       setIsLoading(false);
@@ -161,14 +299,19 @@ export function SidebarProvider({ children }: { children: ReactNode }) {
         }
       }
 
-      const formattedMessages = (conv.messages || []).map((msg) => ({
+      const sortedMessages = [...(conv.messages || [])].sort(
+        (left, right) =>
+          left.created_at.localeCompare(right.created_at) ||
+          left.id.localeCompare(right.id),
+      );
+
+      const formattedMessages: FormattedChatMessage[] = sortedMessages.map((msg) => ({
         id: msg.id,
         text: msg.content,
-        timestamp: new Date(msg.created_at).toLocaleTimeString([], {
-          hour: "2-digit",
-          minute: "2-digit",
-        }),
+        timestamp: formatSidebarTimestamp(msg.created_at),
+        createdAt: msg.created_at,
         isSent: msg.sender_id === user.id,
+        deletedAt: msg.deleted_at ?? null,
       }));
 
       return {
@@ -180,16 +323,30 @@ export function SidebarProvider({ children }: { children: ReactNode }) {
         isOnline: partnerId ? onlineUsersRef.current.has(partnerId) : false,
         lastSeen,
         unread: 0,
+        createdAt: conv.created_at,
         messages: formattedMessages,
       };
     });
 
+    const sortedChats = sortChatsByLatestActivity(formattedChats);
+
     contactIdsRef.current = new Set(
-      formattedChats
+      sortedChats
         .map((chat) => chat.partnerId)
         .filter((userId): userId is string => Boolean(userId)),
     );
-    setChats(formattedChats);
+    setChats((current) =>
+      sortChatsByLatestActivity(
+        sortedChats.map((chat) => {
+          const currentChat = current.find((item) => item.id === chat.id);
+          return {
+            ...chat,
+            unread: currentChat?.unread ?? chat.unread,
+          };
+        }),
+      ),
+    );
+    void refreshUnreadCounts();
     setIsLoading(false);
     };
 
@@ -221,7 +378,7 @@ export function SidebarProvider({ children }: { children: ReactNode }) {
     });
     inFlightRefreshRef.current = activeFetch;
     return activeFetch;
-  }, [supabase]);
+  }, [refreshUnreadCounts, supabase]);
 
   useEffect(() => {
     fetchConversationsRef.current = fetchConversations;
@@ -341,21 +498,139 @@ export function SidebarProvider({ children }: { children: ReactNode }) {
 
     void subscribeToPresence();
 
-    // Subscribe to new messages across any conversation
+    // Subscribe to new messages and read-state updates across conversations
     const channel = supabase
       .channel("sidebar_messages")
       .on(
         "postgres_changes",
         { event: "INSERT", schema: "public", table: "messages" },
-        () => {
-          if (isMounted) fetchConversations();
+        (payload) => {
+          if (!isMounted) return;
+          const newMessage = payload.new as RealtimeMessageRow;
+          const knownChat = chatsRef.current.some(
+            (chat) => chat.id === newMessage.conversation_id,
+          );
+          if (!knownChat) {
+            void fetchConversations();
+            return;
+          }
+
+          const isOwnMessage = newMessage.sender_id === currentUserIdRef.current;
+          const shouldIncrementUnread =
+            !isOwnMessage &&
+            !newMessage.deleted_at;
+
+          if (shouldIncrementUnread) {
+            const currentVersion =
+              unreadSnapshotVersionRef.current.get(newMessage.conversation_id) ?? 0;
+            unreadSnapshotVersionRef.current.set(
+              newMessage.conversation_id,
+              currentVersion + 1,
+            );
+            if (unreadCountRefreshInFlightRef.current) {
+              unreadCountRefreshPendingRef.current = true;
+            }
+          }
+
+          setChats((current) => {
+            const targetChat = current.find(
+              (chat) => chat.id === newMessage.conversation_id,
+            );
+            if (!targetChat) return current;
+
+            const alreadyExists = targetChat.messages.some(
+              (msg) => msg.id === newMessage.id,
+            );
+            if (alreadyExists && !shouldIncrementUnread) return current;
+
+            const formattedMessage: FormattedChatMessage = {
+              id: newMessage.id,
+              text: newMessage.content,
+              timestamp: formatSidebarTimestamp(newMessage.created_at),
+              createdAt: newMessage.created_at,
+              isSent: isOwnMessage,
+              deletedAt: newMessage.deleted_at ?? null,
+            };
+
+            const nextMessages = alreadyExists
+              ? targetChat.messages
+              : [...targetChat.messages, formattedMessage].sort(
+                  (left, right) =>
+                    left.createdAt.localeCompare(right.createdAt) ||
+                    left.id.localeCompare(right.id),
+                );
+
+            return sortChatsByLatestActivity(
+              current.map((chat) =>
+                chat.id === newMessage.conversation_id
+                  ? {
+                      ...chat,
+                      unread: shouldIncrementUnread ? chat.unread + 1 : chat.unread,
+                      messages: nextMessages,
+                    }
+                  : chat,
+              ),
+            );
+          });
         },
       )
       .on(
         "postgres_changes",
         { event: "UPDATE", schema: "public", table: "messages" },
-        () => {
-          if (isMounted) fetchConversations();
+        (payload) => {
+          if (!isMounted) return;
+          const updatedMessage = payload.new as RealtimeMessageRow;
+          const previousRow = payload.old as Partial<RealtimeMessageRow>;
+          const knownChat = chatsRef.current.some(
+            (chat) => chat.id === updatedMessage.conversation_id,
+          );
+          if (!knownChat) {
+            void fetchConversations();
+            return;
+          }
+
+          setChats((current) =>
+            current.map((chat) => {
+              if (chat.id !== updatedMessage.conversation_id) return chat;
+              let touched = false;
+              const nextMessages = chat.messages.map((msg) => {
+                if (msg.id !== updatedMessage.id) return msg;
+                touched = true;
+                return {
+                  ...msg,
+                  text: updatedMessage.content,
+                  deletedAt: updatedMessage.deleted_at ?? null,
+                };
+              });
+              return touched ? { ...chat, messages: nextMessages } : chat;
+            }),
+          );
+
+          if (!previousRow.deleted_at && updatedMessage.deleted_at) {
+            void refreshUnreadCounts();
+          }
+        },
+      )
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "conversation_read_states" },
+        (payload) => {
+          if (!isMounted) return;
+          const row = payload.new as RealtimeReadStateRow;
+          if (row.user_id === currentUserIdRef.current) {
+            void refreshUnreadCounts();
+          }
+        },
+      )
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "conversation_read_states" },
+        (payload) => {
+          if (!isMounted) return;
+          const row = payload.new as RealtimeReadStateRow;
+          if (row.user_id === currentUserIdRef.current) {
+            void refreshUnreadCounts();
+          }
         },
       )
       .subscribe();
@@ -375,7 +650,7 @@ export function SidebarProvider({ children }: { children: ReactNode }) {
       if (presenceChannel) supabase.removeChannel(presenceChannel);
       onlineUsersRef.current = new Set();
     };
-  }, [fetchConversations, supabase]);
+  }, [fetchConversations, refreshUnreadCounts, supabase]);
 
   return (
     <SidebarContext.Provider
@@ -387,6 +662,9 @@ export function SidebarProvider({ children }: { children: ReactNode }) {
         setChats,
         isLoading,
         refreshChats: fetchConversations,
+        markChatAsRead,
+        setAutoReadChatId,
+        refreshUnreadCounts,
       }}
     >
       {children}

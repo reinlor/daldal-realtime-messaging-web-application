@@ -14,8 +14,8 @@
 
 "use client";
 
-import { useEffect, useRef, type Dispatch, type SetStateAction } from "react";
-import { AlertCircle, MessageSquareHeart } from "lucide-react";
+import { useCallback, useEffect, useRef, type Dispatch, type SetStateAction } from "react";
+import { AlertCircle, ArrowDown, MessageSquareHeart } from "lucide-react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -35,9 +35,12 @@ interface ChatTimelineProps {
 }
 
 export function ChatTimeline({ chat, chatTitle, longPressOverlay, setLongPressOverlay, onDismissLongPress, showPinnedBanner }: ChatTimelineProps) {
+  const timelineRef = useRef<HTMLElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const lastMessageId = chat.messages.at(-1)?.id;
   const previousLastMessageId = useRef<string | undefined>(undefined);
+  const isAtBottomRef = useRef(false);
+  const { firstUnreadMessageId, handleScrollPositionChange, isLoading } = chat;
   const pinnedMessages = chat.messages
     .filter((message) => message.pinned_at && !message.deleted_at)
     .sort((left, right) => {
@@ -47,16 +50,41 @@ export function ChatTimeline({ chat, chatTitle, longPressOverlay, setLongPressOv
     });
   const jumpToMessage = jumpToChatMessage;
 
+  const updateScrollPosition = useCallback(() => {
+    const timeline = timelineRef.current;
+    if (!timeline) return;
+    const isAtBottom = timeline.scrollHeight - timeline.scrollTop - timeline.clientHeight <= 48;
+    isAtBottomRef.current = isAtBottom;
+    handleScrollPositionChange({ isAtBottom });
+  }, [handleScrollPositionChange]);
+
+  const jumpToUnread = () => {
+    if (!chat.firstUnreadMessageId) return;
+    document.getElementById(`message-${chat.firstUnreadMessageId}`)?.scrollIntoView({
+      behavior: "smooth",
+      block: "center",
+    });
+  };
+
   useEffect(() => {
-    if (chat.isLoading) return;
-    if (lastMessageId && lastMessageId !== previousLastMessageId.current) {
-      messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    if (isLoading) return;
+    if (previousLastMessageId.current === undefined) {
+      if (firstUnreadMessageId) {
+        document.getElementById(`message-${firstUnreadMessageId}`)?.scrollIntoView({ block: "center" });
+      } else {
+        messagesEndRef.current?.scrollIntoView({ block: "end" });
+      }
+      updateScrollPosition();
+      handleScrollPositionChange({ isAtBottom: isAtBottomRef.current, isInitialSettled: true });
+    } else if (lastMessageId && lastMessageId !== previousLastMessageId.current && isAtBottomRef.current) {
+      messagesEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
     }
     previousLastMessageId.current = lastMessageId;
-  }, [chat.isLoading, lastMessageId]);
+  }, [firstUnreadMessageId, handleScrollPositionChange, isLoading, lastMessageId, updateScrollPosition]);
 
   return (
-    <section aria-label="Messages" aria-busy={chat.isLoading || undefined} className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto bg-(--daldal-surface-soft) px-4 py-6 sm:px-8">
+    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+      <section ref={timelineRef} onScroll={updateScrollPosition} aria-label="Messages" aria-busy={chat.isLoading || undefined} className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto bg-(--daldal-surface-soft) px-4 py-6 sm:px-8">
       <div className="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-1">
         {showPinnedBanner ? <PinnedMessages messages={pinnedMessages} onJumpToMessage={jumpToMessage} setMessagePinned={chat.setMessagePinned} /> : null}
         {chat.reactionError ? <Alert variant="destructive" role="alert"><AlertCircle aria-hidden="true" /><AlertDescription>{chat.reactionError}</AlertDescription></Alert> : null}
@@ -74,6 +102,14 @@ export function ChatTimeline({ chat, chatTitle, longPressOverlay, setLongPressOv
             <p className="text-sm font-medium text-foreground">No messages yet. Say hello!</p>
           </div>
         ) : chat.messages.map((message, index) => (
+          <div key={message.client_id ?? message.id}>
+          {message.id === chat.firstUnreadMessageId ? (
+            <div className="my-4 flex items-center gap-3" role="separator" aria-label="New messages">
+              <span className="h-px flex-1 bg-primary/50" />
+              <span className="text-xs font-semibold text-primary">New Messages</span>
+              <span className="h-px flex-1 bg-primary/50" />
+            </div>
+          ) : null}
           <MessageBubble
             key={message.client_id ?? message.id}
             message={message}
@@ -101,20 +137,33 @@ export function ChatTimeline({ chat, chatTitle, longPressOverlay, setLongPressOv
             }}
             onDismissLongPress={onDismissLongPress}
           />
+          </div>
         ))}
         <div ref={messagesEndRef} />
         {chat.isOtherTyping ? <p className="truncate px-2 pt-1 text-xs text-muted-foreground" aria-live="polite">{chatTitle} is typing...</p> : null}
       </div>
-      <MobileMessageActions
-        overlay={longPressOverlay}
-        messages={chat.messages}
-        reactionGroups={longPressOverlay ? chat.reactionGroupsByMessage.get(longPressOverlay.messageId) ?? [] : []}
-        pendingReactions={chat.pendingReactions}
-        setOverlay={setLongPressOverlay}
-        onReply={chat.setReplyToMessageId}
-        onReaction={(messageId, emoji) => { void chat.toggleReaction(messageId, emoji); }}
-        onClearPicker={() => chat.setActiveReactionPicker(null)}
-      />
-    </section>
+        <MobileMessageActions
+          overlay={longPressOverlay}
+          messages={chat.messages}
+          reactionGroups={longPressOverlay ? chat.reactionGroupsByMessage.get(longPressOverlay.messageId) ?? [] : []}
+          pendingReactions={chat.pendingReactions}
+          setOverlay={setLongPressOverlay}
+          onReply={chat.setReplyToMessageId}
+          onReaction={(messageId, emoji) => { void chat.toggleReaction(messageId, emoji); }}
+          onClearPicker={() => chat.setActiveReactionPicker(null)}
+        />
+      </section>
+      {chat.hasNewMessagesWhileScrolledUp && chat.firstUnreadMessageId ? (
+        <button
+          type="button"
+          onClick={jumpToUnread}
+          className="absolute bottom-3 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-full border border-primary/30 bg-background px-4 py-2 text-sm font-medium text-foreground shadow-md hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          aria-label={`Jump to unread messages${chat.liveUnreadCount ? `, ${chat.liveUnreadCount} unread` : ""}`}
+        >
+          <ArrowDown className="h-4 w-4 text-primary" aria-hidden="true" />
+          New messages{chat.liveUnreadCount > 0 ? ` (${chat.liveUnreadCount})` : ""}
+        </button>
+      ) : null}
+    </div>
   );
 }
