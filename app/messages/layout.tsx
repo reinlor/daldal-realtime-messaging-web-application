@@ -14,6 +14,10 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { SidebarProvider, useSidebar } from "@/context/SidebarContext";
 import { cn } from "@/lib/utils";
 
+function formatUnreadCount(count: number) {
+  return count > 99 ? "99+" : String(count);
+}
+
 function ChatsLayoutContent({ children }: { children: ReactNode }) {
   const params = useParams();
   const router = useRouter();
@@ -145,7 +149,7 @@ function ChatsLayoutContent({ children }: { children: ReactNode }) {
                     variant="default"
                     className="h-4 min-w-4 px-1 text-[10px] font-bold"
                   >
-                    {unreadChatsCount}
+                    {formatUnreadCount(unreadChatsCount)}
                   </Badge>
                 ) : null}
               </TabsTrigger>
@@ -281,7 +285,7 @@ function ChatsLayoutContent({ children }: { children: ReactNode }) {
                             className={cn(
                               "min-w-0 flex-1 truncate text-xs",
                               chat.unread > 0
-                                ? "font-semibold text-foreground"
+                                ? "font-bold text-foreground"
                                 : "font-normal text-muted-foreground",
                             )}
                           >
@@ -294,9 +298,9 @@ function ChatsLayoutContent({ children }: { children: ReactNode }) {
                             <Badge
                               variant="default"
                               className="h-5 min-w-5 shrink-0 px-1.5 text-[10px] font-bold"
-                              aria-label={`${chat.unread} unread messages`}
+                              aria-label={`${chat.unread} unread ${chat.unread === 1 ? "message" : "messages"}`}
                             >
-                              {chat.unread}
+                              {formatUnreadCount(chat.unread)}
                             </Badge>
                           ) : null}
                         </span>

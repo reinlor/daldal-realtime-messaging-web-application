@@ -16,6 +16,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type SubmitEvent } from "react";
 
+import { useSidebar } from "@/context/SidebarContext";
 import { createClient } from "@/lib/supabase/client";
 
 import type {
@@ -26,7 +27,63 @@ import type {
   ReactionGroup,
 } from "./types";
 
+interface ReadCursor {
+  last_read_message_id: string | null;
+  last_read_at: string;
+}
+
+function isMessageAfterCursor(
+  message: ChatMessage,
+  cursor: ReadCursor | null,
+  orderedMessages: ChatMessage[],
+): boolean {
+  if (!cursor) return true;
+  if (cursor.last_read_message_id) {
+    const cursorIndex = orderedMessages.findIndex(
+      (item) => item.id === cursor.last_read_message_id,
+    );
+    const messageIndex = orderedMessages.findIndex(
+      (item) => item.id === message.id,
+    );
+    if (cursorIndex !== -1 && messageIndex !== -1) {
+      return messageIndex > cursorIndex;
+    }
+  }
+  const msgTime = new Date(message.created_at).getTime();
+  const cursorTime = new Date(cursor.last_read_at).getTime();
+  if (msgTime > cursorTime) return true;
+  if (msgTime === cursorTime && cursor.last_read_message_id) {
+    return message.id > cursor.last_read_message_id;
+  }
+  return false;
+}
+
+function computeUnreadMessages(
+  orderedMessages: ChatMessage[],
+  cursor: ReadCursor | null,
+  userId: string | null,
+): ChatMessage[] {
+  if (!userId) return [];
+  return orderedMessages.filter(
+    (msg) =>
+      msg.sender_id !== userId &&
+      !msg.deleted_at &&
+      msg.status !== "sending" &&
+      msg.status !== "failed" &&
+      isMessageAfterCursor(msg, cursor, orderedMessages),
+  );
+}
+
+function isDocumentFocusedAndVisible(): boolean {
+  if (typeof document === "undefined") return false;
+  return (
+    document.visibilityState === "visible" &&
+    (typeof document.hasFocus !== "function" || document.hasFocus())
+  );
+}
+
 export interface UseChatRoomResult {
+  chatId: string;
   messages: ChatMessage[];
   searchResults: ChatMessage[];
   isSearchingMessages: boolean;
@@ -38,6 +95,11 @@ export interface UseChatRoomResult {
   replyToMessageId: string | null;
   currentUserId: string | null;
   isLoading: boolean;
+  firstUnreadMessageId: string | null;
+  liveUnreadCount: number;
+  hasNewMessagesWhileScrolledUp: boolean;
+  handleScrollPositionChange: (status: { isAtBottom: boolean; isInitialSettled?: boolean }) => void;
+  markConversationRead: () => Promise<void>;
   sendError: string;
   reactionError: string;
   messageActionError: string;
@@ -59,6 +121,7 @@ export interface UseChatRoomResult {
 
 export function useChatRoom(chatId: string): UseChatRoomResult {
   const [supabase] = useState(() => createClient());
+  const { markChatAsRead, setAutoReadChatId } = useSidebar();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [searchResults, setSearchResults] = useState<ChatMessage[]>([]);
   const [isSearchingMessages, setIsSearchingMessages] = useState(false);
@@ -78,6 +141,15 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
   const messagesByIdRef = useRef(new Map<string, ChatMessage>());
   const deletedMessageIdsRef = useRef(new Set<string>());
   const [isLoading, setIsLoading] = useState(true);
+  const isLoadingRef = useRef(true);
+  const [readCursor, setReadCursor] = useState<ReadCursor | null>(null);
+  const readCursorRef = useRef<ReadCursor | null>(null);
+  const [firstUnreadMessageId, setFirstUnreadMessageId] = useState<string | null>(null);
+  const firstUnreadMessageIdRef = useRef<string | null>(null);
+  const [hasNewMessagesWhileScrolledUp, setHasNewMessagesWhileScrolledUp] = useState(false);
+  const hasMarkedReadSinceOpenRef = useRef(false);
+  const isAtBottomRef = useRef(false);
+  const isInitialScrollReadyRef = useRef(false);
   const [sendError, setSendError] = useState("");
   const [reactionError, setReactionError] = useState("");
   const [messageActionError, setMessageActionError] = useState("");
@@ -116,34 +188,118 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
     }));
   };
 
+  const syncAutoReadStatus = useCallback(() => {
+    setAutoReadChatId(
+      !isLoadingRef.current &&
+        isInitialScrollReadyRef.current &&
+        isAtBottomRef.current &&
+        isDocumentFocusedAndVisible()
+        ? chatId
+        : null,
+    );
+  }, [chatId, setAutoReadChatId]);
+
   const markUnreadMessagesRead = useCallback(async (): Promise<void> => {
     const userId = currentUserIdRef.current;
-    if (!userId || !messagesRef.current.some((message) => message.sender_id !== userId && !message.read_at)) return;
+    if (!userId || !isInitialScrollReadyRef.current || !isAtBottomRef.current) return;
+
+    const confirmedMessages = messagesRef.current.filter(
+      (message) => message.status !== "sending" && message.status !== "failed",
+    );
+    const latestMessage = confirmedMessages.at(-1);
+    const hasUnreadReceipt = confirmedMessages.some(
+      (message) => message.sender_id !== userId && !message.read_at,
+    );
+    const isCursorBehind = Boolean(
+      latestMessage &&
+        (!readCursorRef.current ||
+          isMessageAfterCursor(latestMessage, readCursorRef.current, confirmedMessages)),
+    );
+
+    if (!hasUnreadReceipt && !isCursorBehind) {
+      markChatAsRead(chatId);
+      setHasNewMessagesWhileScrolledUp(false);
+      firstUnreadMessageIdRef.current = null;
+      setFirstUnreadMessageId(null);
+      return;
+    }
+
     if (markReadInFlightRef.current) {
       markReadPendingRef.current = true;
       return;
     }
 
     markReadInFlightRef.current = true;
-    const { error } = await supabase.rpc("mark_conversation_messages_read", {
+    const { data, error } = await supabase.rpc("mark_conversation_read", {
       target_conversation_id: chatId,
+      target_message_id: latestMessage?.id ?? null,
     });
     if (error) {
-      console.error("Failed to mark conversation messages read:", error.message);
+      console.error("Failed to mark conversation read:", error.message);
     } else {
+      const savedRow = (Array.isArray(data) ? data[0] : data) as ReadCursor | null;
+      const nextCursor: ReadCursor | null = savedRow
+        ? {
+            last_read_message_id: savedRow.last_read_message_id,
+            last_read_at: savedRow.last_read_at,
+          }
+        : latestMessage
+          ? {
+              last_read_message_id: latestMessage.id,
+              last_read_at: latestMessage.created_at,
+            }
+          : readCursorRef.current;
+      readCursorRef.current = nextCursor;
+      setReadCursor(nextCursor);
+      hasMarkedReadSinceOpenRef.current = true;
+
       const readAt = new Date().toISOString();
-      setMessages((current) => current.map((message) =>
-        message.sender_id !== userId && !message.read_at
-          ? { ...message, read_at: readAt }
-          : message,
-      ));
+      setMessages((current) =>
+        current.map((message) =>
+          message.sender_id !== userId &&
+          !message.read_at &&
+          (!nextCursor || !isMessageAfterCursor(message, nextCursor, current))
+            ? { ...message, read_at: readAt }
+            : message,
+        ),
+      );
+      markChatAsRead(chatId);
+      setHasNewMessagesWhileScrolledUp(false);
+      firstUnreadMessageIdRef.current = null;
+      setFirstUnreadMessageId(null);
     }
     markReadInFlightRef.current = false;
     if (markReadPendingRef.current) {
       markReadPendingRef.current = false;
       void markUnreadMessagesReadRef.current();
     }
-  }, [chatId, supabase]);
+  }, [chatId, markChatAsRead, supabase]);
+
+  const handleScrollPositionChange = useCallback(
+    ({
+      isAtBottom,
+      isInitialSettled = false,
+    }: {
+      isAtBottom: boolean;
+      isInitialSettled?: boolean;
+    }) => {
+      if (isInitialSettled) {
+        isInitialScrollReadyRef.current = true;
+      }
+      isAtBottomRef.current = isAtBottom;
+      syncAutoReadStatus();
+      if (
+        isAtBottom &&
+        isInitialScrollReadyRef.current &&
+        (isInitialSettled
+          ? document.visibilityState === "visible"
+          : isDocumentFocusedAndVisible())
+      ) {
+        void markUnreadMessagesReadRef.current();
+      }
+    },
+    [syncAutoReadStatus],
+  );
 
   useEffect(() => {
     markUnreadMessagesReadRef.current = markUnreadMessagesRead;
@@ -155,20 +311,45 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
   }, [messages, messagesById]);
 
   useEffect(() => {
-    if (currentUserId) void markUnreadMessagesRead();
-  }, [currentUserId, markUnreadMessagesRead]);
+    if (
+      messages.length > 0 &&
+      isInitialScrollReadyRef.current &&
+      isAtBottomRef.current &&
+      isDocumentFocusedAndVisible()
+    ) {
+      void markUnreadMessagesReadRef.current();
+    }
+  }, [messages]);
 
   useEffect(() => {
     const checkUnread = () => {
-      if (document.visibilityState === "visible") void markUnreadMessagesRead();
+      syncAutoReadStatus();
+      if (
+        isDocumentFocusedAndVisible() &&
+        isInitialScrollReadyRef.current &&
+        isAtBottomRef.current
+      ) {
+        void markUnreadMessagesRead();
+      }
+    };
+    const handleBlur = () => {
+      syncAutoReadStatus();
     };
     document.addEventListener("visibilitychange", checkUnread);
     window.addEventListener("focus", checkUnread);
+    window.addEventListener("blur", handleBlur);
     return () => {
       document.removeEventListener("visibilitychange", checkUnread);
       window.removeEventListener("focus", checkUnread);
+      window.removeEventListener("blur", handleBlur);
+      setAutoReadChatId(null);
     };
-  }, [markUnreadMessagesRead]);
+  }, [markUnreadMessagesRead, setAutoReadChatId, syncAutoReadStatus]);
+
+  const liveUnreadCount = useMemo(
+    () => computeUnreadMessages(messages, readCursor, currentUserId).length,
+    [messages, readCursor, currentUserId],
+  );
 
   const reactionGroupsByMessage = useMemo(() => {
     const groupsByMessage = new Map<string, Map<string, ReactionGroup>>();
@@ -204,7 +385,18 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
     let isMounted = true;
 
     async function initChat() {
+      isLoadingRef.current = true;
+      isInitialScrollReadyRef.current = false;
+      isAtBottomRef.current = false;
+      hasMarkedReadSinceOpenRef.current = false;
+      readCursorRef.current = null;
+      firstUnreadMessageIdRef.current = null;
+      setAutoReadChatId(null);
       setIsLoading(true);
+      setMessages([]);
+      setReadCursor(null);
+      setFirstUnreadMessageId(null);
+      setHasNewMessagesWhileScrolledUp(false);
       confirmedPinStateRef.current.clear();
       confirmedPinVersionsRef.current.clear();
       pinQueueByMessageRef.current.clear();
@@ -228,19 +420,34 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
         setCurrentUserId(user.id);
       }
 
-      const [messageResult, reactionResult] = await Promise.all([
+      const [messageResult, reactionResult, readStateResult] = await Promise.all([
         supabase
           .from("messages")
           .select("*")
           .eq("conversation_id", chatId)
-          .order("created_at", { ascending: true }),
+          .order("created_at", { ascending: true })
+          .order("id", { ascending: true }),
         supabase
           .from("message_reactions")
           .select("id, conversation_id, message_id, user_id, emoji, created_at")
           .eq("conversation_id", chatId),
+        user
+          ? supabase
+              .from("conversation_read_states")
+              .select("last_read_message_id, last_read_at")
+              .eq("conversation_id", chatId)
+              .eq("user_id", user.id)
+              .maybeSingle()
+          : Promise.resolve({ data: null, error: null }),
       ]);
 
       if (!isMounted) return;
+
+      if (readStateResult.error) {
+        console.error("Failed to fetch conversation read state:", readStateResult.error.message);
+      }
+
+      const fetchedReadState = (readStateResult.data as ReadCursor | null) ?? null;
 
       const { data, error } = messageResult;
       if (error) {
@@ -274,10 +481,18 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
           if (!confirmedPinVersionsRef.current.has(message.id)) confirmedPinVersionsRef.current.set(message.id, 0);
           if (message.deleted_at) deletedMessageIdsRef.current.add(message.id);
         });
+
+        // Snapshot initial unread boundary BEFORE any mark-read RPC runs
+        const initialUnreadMessages = user
+          ? computeUnreadMessages(loadedMessages, fetchedReadState, user.id)
+          : [];
+        const initialFirstUnreadId = initialUnreadMessages[0]?.id ?? null;
+
+        readCursorRef.current = fetchedReadState;
+        setReadCursor(fetchedReadState);
+        firstUnreadMessageIdRef.current = initialFirstUnreadId;
+        setFirstUnreadMessageId(initialFirstUnreadId);
         setMessages(loadedMessages);
-        if (user) {
-          await markUnreadMessagesRead();
-        }
       }
 
       if (reactionResult.error) {
@@ -288,14 +503,16 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
       } else {
         setReactions((reactionResult.data || []) as DBReaction[]);
       }
+      isLoadingRef.current = false;
       setIsLoading(false);
     }
 
     initChat();
     return () => {
       isMounted = false;
+      setAutoReadChatId(null);
     };
-  }, [chatId, markUnreadMessagesRead, supabase]);
+  }, [chatId, setAutoReadChatId, supabase]);
 
   // Typing uses ephemeral broadcast events, while read receipts are persisted.
   useEffect(() => {
@@ -347,8 +564,22 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
 
             return [...prev, newMessage];
           });
-          if (newMessage.sender_id !== currentUserIdRef.current && document.visibilityState === "visible") {
-            void markUnreadMessagesRead();
+          if (newMessage.sender_id !== currentUserIdRef.current) {
+            if (
+              !(
+                isInitialScrollReadyRef.current &&
+                isAtBottomRef.current &&
+                isDocumentFocusedAndVisible()
+              ) &&
+              !newMessage.deleted_at
+            ) {
+              if (!firstUnreadMessageIdRef.current || hasMarkedReadSinceOpenRef.current) {
+                firstUnreadMessageIdRef.current = newMessage.id;
+                setFirstUnreadMessageId(newMessage.id);
+                hasMarkedReadSinceOpenRef.current = false;
+              }
+              setHasNewMessagesWhileScrolledUp(true);
+            }
           }
         },
       )
@@ -929,6 +1160,7 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
   };
 
   return {
+    chatId,
     messages,
     searchResults,
     isSearchingMessages,
@@ -940,6 +1172,11 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
     replyToMessageId,
     currentUserId,
     isLoading,
+    firstUnreadMessageId,
+    liveUnreadCount,
+    hasNewMessagesWhileScrolledUp,
+    handleScrollPositionChange,
+    markConversationRead: markUnreadMessagesRead,
     sendError,
     reactionError,
     messageActionError,
