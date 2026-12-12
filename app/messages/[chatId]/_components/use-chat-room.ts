@@ -201,7 +201,16 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
 
   const markUnreadMessagesRead = useCallback(async (): Promise<void> => {
     const userId = currentUserIdRef.current;
-    if (!userId || !isInitialScrollReadyRef.current || !isAtBottomRef.current) return;
+    if (
+      !userId ||
+      typeof document === "undefined" ||
+      document.visibilityState !== "visible" ||
+      !document.hasFocus() ||
+      !isInitialScrollReadyRef.current ||
+      !isAtBottomRef.current
+    ) {
+      return;
+    }
 
     const confirmedMessages = messagesRef.current.filter(
       (message) => message.status !== "sending" && message.status !== "failed",
