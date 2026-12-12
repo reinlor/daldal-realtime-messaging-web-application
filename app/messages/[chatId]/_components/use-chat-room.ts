@@ -32,21 +32,69 @@ interface ReadCursor {
   last_read_at: string;
 }
 
+function instantMicroseconds(value: string): bigint {
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?([Zz]|([+-])(\d{2})(?::?(\d{2}))?)$/.exec(value);
+  if (!match) throw new RangeError(`Invalid ISO-8601 timestamp: ${value}`);
+
+  const [, yearText, monthText, dayText, hourText, minuteText, secondText, fraction = "", zone, offsetSign, offsetHourText, offsetMinuteText] = match;
+  const date = new Date(0);
+  date.setUTCFullYear(Number(yearText), Number(monthText) - 1, Number(dayText));
+  date.setUTCHours(Number(hourText), Number(minuteText), Number(secondText), 0);
+
+  if (
+    date.getUTCFullYear() !== Number(yearText) ||
+    date.getUTCMonth() !== Number(monthText) - 1 ||
+    date.getUTCDate() !== Number(dayText) ||
+    date.getUTCHours() !== Number(hourText) ||
+    date.getUTCMinutes() !== Number(minuteText) ||
+    date.getUTCSeconds() !== Number(secondText)
+  ) {
+    throw new RangeError(`Invalid ISO-8601 timestamp: ${value}`);
+  }
+
+  let offsetMinutes = 0;
+  if (zone.toUpperCase() !== "Z") {
+    const offsetHours = Number(offsetHourText);
+    const offsetMinute = Number(offsetMinuteText ?? "0");
+    if (offsetHours > 23 || offsetMinute > 59) {
+      throw new RangeError(`Invalid ISO-8601 timestamp: ${value}`);
+    }
+    offsetMinutes = (offsetHours * 60 + offsetMinute) * (offsetSign === "+" ? 1 : -1);
+  }
+
+  const epochMilliseconds =
+    BigInt(date.getTime()) - BigInt(offsetMinutes) * BigInt(60_000);
+  const fractionalMicroseconds = BigInt(fraction.padEnd(6, "0").slice(0, 6));
+  return epochMilliseconds * BigInt(1_000) + fractionalMicroseconds;
+}
+
+function compareInstants(a: string, b: string): number {
+  const aInstant = instantMicroseconds(a);
+  const bInstant = instantMicroseconds(b);
+  return aInstant < bInstant ? -1 : aInstant > bInstant ? 1 : 0;
+}
+
+function compareIds(a: string | null, b: string | null): number {
+  return (a ?? "").localeCompare(b ?? "");
+}
+
+function compareReadCursors(a: ReadCursor, b: ReadCursor): number {
+  return compareInstants(a.last_read_at, b.last_read_at) ||
+    compareIds(a.last_read_message_id, b.last_read_message_id);
+}
+
 function isMessageAfterCursor(
   message: ChatMessage,
   cursor: ReadCursor | null,
-  _orderedMessages: ChatMessage[],
 ): boolean {
   if (!cursor) return true;
-  const msgTime = new Date(message.created_at).getTime();
-  const cursorTime = new Date(cursor.last_read_at).getTime();
-  if (msgTime > cursorTime) return true;
-  return msgTime === cursorTime && Boolean(cursor.last_read_message_id) &&
-    message.id > cursor.last_read_message_id!;
+  const instantComparison = compareInstants(message.created_at, cursor.last_read_at);
+  return instantComparison > 0 ||
+    (instantComparison === 0 && compareIds(message.id, cursor.last_read_message_id) > 0);
 }
 
 function compareMessages(a: ChatMessage, b: ChatMessage): number {
-  return a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id);
+  return compareInstants(a.created_at, b.created_at) || a.id.localeCompare(b.id);
 }
 
 function computeUnreadMessages(
@@ -61,7 +109,7 @@ function computeUnreadMessages(
       !msg.deleted_at &&
       msg.status !== "sending" &&
       msg.status !== "failed" &&
-      isMessageAfterCursor(msg, cursor, orderedMessages),
+      isMessageAfterCursor(msg, cursor),
   );
 }
 
@@ -169,6 +217,31 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
   const searchRequestRef = useRef(0);
   const markUnreadMessagesReadRef = useRef<() => Promise<void>>(async () => {});
 
+  const mergeReadCursor = useCallback((incoming: ReadCursor | null): ReadCursor | null => {
+    const current = readCursorRef.current;
+    const merged = incoming && (!current || compareReadCursors(incoming, current) > 0)
+      ? incoming
+      : current;
+
+    if (merged !== current) {
+      readCursorRef.current = merged;
+      setReadCursor(merged);
+    }
+
+    const userId = currentUserIdRef.current;
+    const unreadMessages = computeUnreadMessages(
+      [...messagesRef.current].sort(compareMessages),
+      merged,
+      userId,
+    );
+    const firstUnreadId = unreadMessages[0]?.id ?? null;
+    firstUnreadMessageIdRef.current = firstUnreadId;
+    setFirstUnreadMessageId(firstUnreadId);
+    setHasNewMessagesWhileScrolledUp(unreadMessages.length > 0);
+
+    return merged;
+  }, []);
+
   const messagesById = useMemo(
     () => new Map<string, ChatMessage>(messages.map((message) => [message.id, message] as const)),
     [messages],
@@ -219,7 +292,7 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
     const isCursorBehind = Boolean(
       latestMessage &&
         (!readCursorRef.current ||
-          isMessageAfterCursor(latestMessage, readCursorRef.current, confirmedMessages)),
+        isMessageAfterCursor(latestMessage, readCursorRef.current)),
     );
 
     if (!hasUnreadReceipt && !isCursorBehind) {
@@ -264,7 +337,7 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
       void refreshUnreadCounts();
     } else {
       const savedRow = (Array.isArray(data) ? data[0] : data) as ReadCursor | null;
-      const nextCursor: ReadCursor | null = savedRow
+      const acknowledgedCursor: ReadCursor | null = savedRow
         ? {
             last_read_message_id: savedRow.last_read_message_id,
             last_read_at: savedRow.last_read_at,
@@ -275,8 +348,7 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
               last_read_at: latestMessage.created_at,
             }
           : readCursorRef.current;
-      readCursorRef.current = nextCursor;
-      setReadCursor(nextCursor);
+      const nextCursor = mergeReadCursor(acknowledgedCursor);
       hasMarkedReadSinceOpenRef.current = true;
 
       const readAt = new Date().toISOString();
@@ -284,13 +356,13 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
         current.map((message) =>
           message.sender_id !== userId &&
           !message.read_at &&
-          (!nextCursor || !isMessageAfterCursor(message, nextCursor, current))
+          (!nextCursor || !isMessageAfterCursor(message, nextCursor))
             ? { ...message, read_at: readAt }
             : message,
         ),
       );
       const unreadMessagesRemaining = computeUnreadMessages(
-        messagesRef.current,
+        [...messagesRef.current].sort(compareMessages),
         nextCursor,
         userId,
       );
@@ -325,7 +397,7 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
         void markUnreadMessagesReadRef.current();
       }
     }
-  }, [chatId, markChatAsRead, refreshUnreadCounts, supabase]);
+  }, [chatId, markChatAsRead, mergeReadCursor, refreshUnreadCounts, supabase]);
 
   const handleScrollPositionChange = useCallback(
     ({
@@ -536,18 +608,9 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
           if (message.deleted_at) deletedMessageIdsRef.current.add(message.id);
         });
 
-        // Snapshot initial unread boundary BEFORE any mark-read RPC runs
-        const initialUnreadMessages = user
-          ? computeUnreadMessages(loadedMessages, fetchedReadState, user.id)
-          : [];
-        const initialFirstUnreadId = initialUnreadMessages[0]?.id ?? null;
-
-        readCursorRef.current = fetchedReadState;
-        setReadCursor(fetchedReadState);
-        firstUnreadMessageIdRef.current = initialFirstUnreadId;
-        setFirstUnreadMessageId(initialFirstUnreadId);
         setMessages(loadedMessages);
       }
+      mergeReadCursor(fetchedReadState);
 
       if (reactionResult.error) {
         console.error(
@@ -572,7 +635,7 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
       }
       setAutoReadChatId(null);
     };
-  }, [chatId, setAutoReadChatId, supabase]);
+  }, [chatId, mergeReadCursor, setAutoReadChatId, supabase]);
 
   // Typing uses ephemeral broadcast events, while read receipts are persisted.
   useEffect(() => {
@@ -590,7 +653,7 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
       .on(
         "postgres_changes",
         {
-          event: "UPDATE",
+          event: "*",
           schema: "public",
           table: "conversation_read_states",
           filter: `conversation_id=eq.${chatId}`,
@@ -602,12 +665,10 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
             last_read_message_id: row.last_read_message_id,
             last_read_at: row.last_read_at,
           };
-          readCursorRef.current = cursor;
-          setReadCursor(cursor);
-          const unread = computeUnreadMessages(messagesRef.current, cursor, row.user_id);
-          const target = unread[0]?.id ?? null;
-          firstUnreadMessageIdRef.current = target;
-          setFirstUnreadMessageId(target);
+          const mergedCursor = mergeReadCursor(cursor);
+          if (!computeUnreadMessages(messagesRef.current, mergedCursor, row.user_id).length) {
+            markChatAsRead(chatId);
+          }
         },
       )
       .on(
@@ -776,7 +837,7 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
       typingChannelRef.current = null;
       supabase.removeChannel(typingChannel);
     };
-  }, [chatId, markUnreadMessagesRead, supabase]);
+  }, [chatId, markChatAsRead, markUnreadMessagesRead, mergeReadCursor, supabase]);
 
   const sendMessage = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
