@@ -121,7 +121,7 @@ export interface UseChatRoomResult {
 
 export function useChatRoom(chatId: string): UseChatRoomResult {
   const [supabase] = useState(() => createClient());
-  const { markChatAsRead, setAutoReadChatId } = useSidebar();
+  const { markChatAsRead, refreshUnreadCounts, setAutoReadChatId } = useSidebar();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [searchResults, setSearchResults] = useState<ChatMessage[]>([]);
   const [isSearchingMessages, setIsSearchingMessages] = useState(false);
@@ -272,17 +272,31 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
             : message,
         ),
       );
-      markChatAsRead(chatId);
-      setHasNewMessagesWhileScrolledUp(false);
-      firstUnreadMessageIdRef.current = null;
-      setFirstUnreadMessageId(null);
+      const unreadMessagesRemaining = computeUnreadMessages(
+        messagesRef.current,
+        nextCursor,
+        userId,
+      );
+      if (unreadMessagesRemaining.length === 0) {
+        markChatAsRead(chatId);
+        setHasNewMessagesWhileScrolledUp(false);
+        firstUnreadMessageIdRef.current = null;
+        setFirstUnreadMessageId(null);
+      } else {
+        const earliestUnreadMessageId = unreadMessagesRemaining[0].id;
+        firstUnreadMessageIdRef.current = earliestUnreadMessageId;
+        setFirstUnreadMessageId(earliestUnreadMessageId);
+        setHasNewMessagesWhileScrolledUp(true);
+        hasMarkedReadSinceOpenRef.current = false;
+        void refreshUnreadCounts();
+      }
     }
     markReadInFlightRef.current = false;
     if (markReadPendingRef.current) {
       markReadPendingRef.current = false;
       void markUnreadMessagesReadRef.current();
     }
-  }, [chatId, markChatAsRead, supabase]);
+  }, [chatId, markChatAsRead, refreshUnreadCounts, supabase]);
 
   const handleScrollPositionChange = useCallback(
     ({
