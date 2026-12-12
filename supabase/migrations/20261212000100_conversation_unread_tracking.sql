@@ -18,7 +18,8 @@ create index if not exists messages_conversation_created_id_active_idx
 
 alter table public.conversation_read_states enable row level security;
 
-grant select, insert, update on public.conversation_read_states to authenticated;
+grant select on public.conversation_read_states to authenticated;
+revoke insert, update on public.conversation_read_states from public, anon, authenticated;
 
 drop policy if exists "Users can read their own conversation read states"
   on public.conversation_read_states;
@@ -33,65 +34,6 @@ create policy "Users can read their own conversation read states"
       from public.conversation_members cm
       where cm.conversation_id = conversation_read_states.conversation_id
         and cm.user_id = auth.uid()
-    )
-  );
-
-drop policy if exists "Users can insert their own conversation read states"
-  on public.conversation_read_states;
-create policy "Users can insert their own conversation read states"
-  on public.conversation_read_states
-  for insert
-  to authenticated
-  with check (
-    user_id = auth.uid()
-    and exists (
-      select 1
-      from public.conversation_members cm
-      where cm.conversation_id = conversation_read_states.conversation_id
-        and cm.user_id = auth.uid()
-    )
-    and (
-      last_read_message_id is null
-      or exists (
-        select 1
-        from public.messages m
-        where m.id = conversation_read_states.last_read_message_id
-          and m.conversation_id = conversation_read_states.conversation_id
-      )
-    )
-  );
-
-drop policy if exists "Users can update their own conversation read states"
-  on public.conversation_read_states;
-create policy "Users can update their own conversation read states"
-  on public.conversation_read_states
-  for update
-  to authenticated
-  using (
-    user_id = auth.uid()
-    and exists (
-      select 1
-      from public.conversation_members cm
-      where cm.conversation_id = conversation_read_states.conversation_id
-        and cm.user_id = auth.uid()
-    )
-  )
-  with check (
-    user_id = auth.uid()
-    and exists (
-      select 1
-      from public.conversation_members cm
-      where cm.conversation_id = conversation_read_states.conversation_id
-        and cm.user_id = auth.uid()
-    )
-    and (
-      last_read_message_id is null
-      or exists (
-        select 1
-        from public.messages m
-        where m.id = conversation_read_states.last_read_message_id
-          and m.conversation_id = conversation_read_states.conversation_id
-      )
     )
   );
 
@@ -128,7 +70,7 @@ cross join lateral (
   select m.id, m.created_at
   from public.messages m
   where m.conversation_id = cm.conversation_id
-    and (m.sender_id = cm.user_id or m.read_at is not null)
+    and m.sender_id = cm.user_id
   order by m.created_at desc, m.id desc
   limit 1
 ) as latest_seen

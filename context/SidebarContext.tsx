@@ -114,10 +114,6 @@ export function SidebarProvider({ children }: { children: ReactNode }) {
 
   const toggleSidebar = () => setIsSidebarOpen((prev) => !prev);
 
-  const setAutoReadChatId = useCallback((chatId: string | null) => {
-    autoReadChatIdRef.current = chatId;
-  }, []);
-
   const markChatAsRead = useCallback((chatId: string) => {
     setChats((current) => {
       let changed = false;
@@ -162,10 +158,6 @@ export function SidebarProvider({ children }: { children: ReactNode }) {
 
         setChats((current) =>
           current.map((chat) => {
-            if (autoReadChatIdRef.current === chat.id) {
-              return chat.unread === 0 ? chat : { ...chat, unread: 0 };
-            }
-
             if (
               (unreadSnapshotVersionRef.current.get(chat.id) ?? 0) !==
               (versionsAtRequestStart.get(chat.id) ?? 0)
@@ -193,6 +185,14 @@ export function SidebarProvider({ children }: { children: ReactNode }) {
     unreadCountRefreshInFlightRef.current = refreshPromise;
     return refreshPromise;
   }, [supabase]);
+
+  const setAutoReadChatId = useCallback((chatId: string | null) => {
+    const previousChatId = autoReadChatIdRef.current;
+    autoReadChatIdRef.current = chatId;
+    if (previousChatId && previousChatId !== chatId) {
+      void refreshUnreadCounts();
+    }
+  }, [refreshUnreadCounts]);
 
   // Helper function to fetch and format active user conversations
   const fetchConversations = useCallback((): Promise<void> => {
@@ -341,10 +341,7 @@ export function SidebarProvider({ children }: { children: ReactNode }) {
           const currentChat = current.find((item) => item.id === chat.id);
           return {
             ...chat,
-            unread:
-              autoReadChatIdRef.current === chat.id
-                ? 0
-                : (currentChat?.unread ?? chat.unread),
+            unread: currentChat?.unread ?? chat.unread,
           };
         }),
       ),
@@ -521,8 +518,7 @@ export function SidebarProvider({ children }: { children: ReactNode }) {
           const isOwnMessage = newMessage.sender_id === currentUserIdRef.current;
           const shouldIncrementUnread =
             !isOwnMessage &&
-            !newMessage.deleted_at &&
-            autoReadChatIdRef.current !== newMessage.conversation_id;
+            !newMessage.deleted_at;
 
           if (shouldIncrementUnread) {
             const currentVersion =

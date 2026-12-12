@@ -170,7 +170,11 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
   const confirmedPinVersionsRef = useRef(new Map<string, number>());
   const pinQueueByMessageRef = useRef(new Map<string, Promise<void>>());
   const markReadInFlightRef = useRef(false);
+  const markReadInFlightSessionRef = useRef<number | null>(null);
   const markReadPendingRef = useRef(false);
+  const markReadPendingSessionRef = useRef<number | null>(null);
+  const roomSessionRef = useRef(0);
+  const roomActiveRef = useRef(false);
   const searchRequestRef = useRef(0);
   const markUnreadMessagesReadRef = useRef<() => Promise<void>>(async () => {});
 
@@ -207,10 +211,12 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
       document.visibilityState !== "visible" ||
       !document.hasFocus() ||
       !isInitialScrollReadyRef.current ||
-      !isAtBottomRef.current
+      !isAtBottomRef.current ||
+      !roomActiveRef.current
     ) {
       return;
     }
+    const sessionAtStart = roomSessionRef.current;
 
     const confirmedMessages = messagesRef.current.filter(
       (message) => message.status !== "sending" && message.status !== "failed",
@@ -226,25 +232,45 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
     );
 
     if (!hasUnreadReceipt && !isCursorBehind) {
-      markChatAsRead(chatId);
+      void refreshUnreadCounts();
       setHasNewMessagesWhileScrolledUp(false);
       firstUnreadMessageIdRef.current = null;
       setFirstUnreadMessageId(null);
       return;
     }
 
-    if (markReadInFlightRef.current) {
+    if (
+      markReadInFlightRef.current &&
+      markReadInFlightSessionRef.current === sessionAtStart
+    ) {
       markReadPendingRef.current = true;
+      markReadPendingSessionRef.current = sessionAtStart;
       return;
     }
 
     markReadInFlightRef.current = true;
+    markReadInFlightSessionRef.current = sessionAtStart;
     const { data, error } = await supabase.rpc("mark_conversation_read", {
       target_conversation_id: chatId,
       target_message_id: latestMessage?.id ?? null,
     });
+    const isCurrentSession =
+      roomActiveRef.current && roomSessionRef.current === sessionAtStart;
+    if (!isCurrentSession) {
+      if (markReadInFlightSessionRef.current === sessionAtStart) {
+        markReadInFlightRef.current = false;
+        markReadInFlightSessionRef.current = null;
+      }
+      if (markReadPendingSessionRef.current === sessionAtStart) {
+        markReadPendingRef.current = false;
+        markReadPendingSessionRef.current = null;
+      }
+      return;
+    }
+
     if (error) {
       console.error("Failed to mark conversation read:", error.message);
+      void refreshUnreadCounts();
     } else {
       const savedRow = (Array.isArray(data) ? data[0] : data) as ReadCursor | null;
       const nextCursor: ReadCursor | null = savedRow
@@ -291,10 +317,22 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
         void refreshUnreadCounts();
       }
     }
-    markReadInFlightRef.current = false;
-    if (markReadPendingRef.current) {
+    if (markReadInFlightSessionRef.current === sessionAtStart) {
+      markReadInFlightRef.current = false;
+      markReadInFlightSessionRef.current = null;
+    }
+    if (
+      markReadPendingRef.current &&
+      markReadPendingSessionRef.current === sessionAtStart
+    ) {
       markReadPendingRef.current = false;
-      void markUnreadMessagesReadRef.current();
+      markReadPendingSessionRef.current = null;
+      if (
+        roomActiveRef.current &&
+        roomSessionRef.current === sessionAtStart
+      ) {
+        void markUnreadMessagesReadRef.current();
+      }
     }
   }, [chatId, markChatAsRead, refreshUnreadCounts, supabase]);
 
@@ -406,6 +444,8 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
 
   useEffect(() => {
     let isMounted = true;
+    roomActiveRef.current = true;
+    const sessionForEffect = roomSessionRef.current;
 
     async function initChat() {
       isLoadingRef.current = true;
@@ -533,6 +573,12 @@ export function useChatRoom(chatId: string): UseChatRoomResult {
     initChat();
     return () => {
       isMounted = false;
+      roomActiveRef.current = false;
+      roomSessionRef.current += 1;
+      if (markReadPendingSessionRef.current === sessionForEffect) {
+        markReadPendingRef.current = false;
+        markReadPendingSessionRef.current = null;
+      }
       setAutoReadChatId(null);
     };
   }, [chatId, setAutoReadChatId, supabase]);
